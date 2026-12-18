@@ -1,0 +1,109 @@
+# Drapy
+
+A Blender addon that fits 3D clothing to a character body and transfers skinning
+weights. Pure Python and numpy, no network calls, no account, no login. Tested on
+Blender 5.1.1 with Python 3.13 and numpy 2.3.
+
+The pipeline design follows METATAILOR, a commercial tool that was used as a
+reference. No code was copied from it. Everything here was written from scratch
+based on an understanding of the method.
+
+```
+Body mesh + garment mesh
+        |
+        v
+  projection  ->  rigidity  ->  relaxation  ->  depenetration     (short cycles)
+        |
+        v
+  weight transfer
+```
+
+## What it does
+
+* Fits a garment to a body while keeping the garment's own looseness, so a coat
+  stays a coat instead of collapsing into a catsuit.
+* Keeps buckles, buttons, plates and pockets rigid by solving a best rigid
+  transform per painted cluster.
+* Handles the T-pose garment on an A-pose body problem, in both of its forms
+  (rig resting in T-pose, and rig resting in A-pose).
+* Drops a too-high bust cup onto the character's chest with a single Empty as a
+  marker, no painting involved.
+* Transfers weights with per vertex uncertainty, smoothing only where the
+  interpolation is in doubt.
+
+## What it does not do
+
+The honest list, measured against the commercial tool:
+
+* No dynamic cloth simulation. The relaxation here is quasi static, with no
+  drape or inertia. Blender's own Cloth modifier is mature and covers that case.
+* No layering, so no collision between several stacked garments.
+* No rigless pose warp. Baking to rest pose needs bones and weights to invert.
+* No landmark auto rigging, which is pointless when the body already has a rig.
+* No marketplace, no AI mesh generation, no mocap plugins.
+
+## Install
+
+Copy `drapy/` into Blender's addons folder. On Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install.ps1
+```
+
+By hand, the destination is:
+
+```
+%APPDATA%\Blender Foundation\Blender\5.1\scripts\addons\drapy
+```
+
+Then enable it under `Edit > Preferences > Add-ons`, searching for "Drapy". The
+panel shows up in the 3D viewport sidebar (press **N**) under the **Drapy** tab.
+
+Blender always reads the installed copy, never this repo. If you edit the source
+you have to install again and restart Blender, or press F3 and run Reload
+Scripts. Running stale code has cost real debugging time here, see
+[docs/development.md](docs/development.md).
+
+## Quick start
+
+1. Pick **Corpo** (the body mesh) and **Roupa** (the garment).
+2. Click **Ajustar ao corpo**.
+3. Under *Pesos*, click **Transferir pesos**.
+
+That covers a garment already modelled around the right pose. For everything
+else, including sleeves that will not leave the torso, breasts poking through
+the fabric and garments that arrive in the wrong pose, read the tutorial.
+
+The panel is in Portuguese. [docs/tutorial.md](docs/tutorial.md) opens with a
+label glossary so the steps make sense either way.
+
+## Documentation
+
+| File | What is in it |
+|---|---|
+| [docs/tutorial.md](docs/tutorial.md) | Step by step, from first fit to the hard cases |
+| [docs/algorithm.md](docs/algorithm.md) | How the four stages work and why each decision was made |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | Symptom to fix, with the measurement behind each one |
+| [docs/testing.md](docs/testing.md) | The 17 headless tests and what each one locks down |
+| [docs/development.md](docs/development.md) | Layout, install loop, and the traps that cost time |
+| [docs/README.pt-BR.md](docs/README.pt-BR.md) | The original Portuguese write up, kept in full |
+
+## Tests
+
+```bash
+bash tools/run_tests.sh
+```
+
+Seventeen headless Blender tests, most of them regressions for bugs that actually
+happened. They cover numerical stability, penetration, rigid shape preservation,
+edge stretch and weight correctness. See [docs/testing.md](docs/testing.md) for
+how to run them one at a time and for the two exit codes that look like failures
+and are not.
+
+## License
+
+GPL-3.0-or-later, full text in [LICENSE](LICENSE). A Blender addon that imports
+`bpy` is a derived work of Blender, which is GPL, so this is the natural choice.
+It also makes it possible to reuse code from other addons in the ecosystem.
+
+Credits and references are at the end of [docs/algorithm.md](docs/algorithm.md).
