@@ -4,9 +4,10 @@ A Blender addon that fits 3D clothing to a character body and transfers skinning
 weights. Pure Python and numpy, no network calls, no account, no login. Tested on
 Blender 5.1.1 with Python 3.13 and numpy 2.3.
 
-The pipeline design follows METATAILOR, a commercial tool that was used as a
-reference. No code was copied from it. Everything here was written from scratch
-based on an understanding of the method.
+A plain shrinkwrap is not enough on its own: it flattens the garment's
+thickness, melts the rigid parts and stretches triangles until they fold over.
+So the shrinkwrap is only the first of four stages, and the four run in short
+alternating cycles rather than once in sequence.
 
 ```
 Body mesh + garment mesh

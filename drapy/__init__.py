@@ -2,8 +2,7 @@
 
 Four stages, run in short alternating cycles: projection (shrinkwrap), rigidity
 by clusters, cloth relaxation and depenetration. Plus weight transfer with an
-uncertainty estimate. The pipeline design follows METATAILOR, a third party
-commercial tool used as a reference; no code was copied from it.
+uncertainty estimate.
 
 Everything runs locally. Nothing is sent over the network.
 

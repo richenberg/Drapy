@@ -1,9 +1,9 @@
 # How it works
 
-METATAILOR is not a plain shrinkwrap. The shrinkwrap is the first of four
-stages, and a shrinkwrap on its own would flatten the garment's thickness, melt
-the rigid parts and stretch triangles until they fold over. The four stages run
-in **short alternating cycles** rather than once in sequence. That is what makes
+Fitting a garment is not a plain shrinkwrap. The shrinkwrap is the first of
+four stages, and on its own it would flatten the garment's thickness, melt the
+rigid parts and stretch triangles until they fold over. The four stages run in
+**short alternating cycles** rather than once in sequence. That is what makes
 them converge.
 
 Every number in this document was measured, in the fixture it names. Where a
@@ -407,8 +407,8 @@ come from a single process.
 > the variant with the ray came out faster than the one without it, which is
 > impossible. Comparing across runs made a 10% change look like 3x.
 
-METATAILOR itself uses C# with Burst and the GPU, so it is orders of magnitude
-faster.
+These are numpy numbers. A compiled implementation on the GPU would be orders
+of magnitude faster, and that is the ceiling this approach is measured against.
 
 ## Credits and references
 
