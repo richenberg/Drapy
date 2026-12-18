@@ -1,4 +1,4 @@
-"""Propriedades da cena, expostas no painel."""
+"""Scene properties, as they appear in the panel."""
 
 from __future__ import annotations
 
@@ -17,18 +17,18 @@ RIGIDITY_GROUP = "Drapy_Rigidity"
 SHRINK_GROUP = "Drapy_ShrinkWeight"
 BUST_GROUP = "Drapy_Bust"
 
-# O addon já se chamou "metatailor_fit" e seus grupos vinham com prefixo MT_.
-# Quem pintou nessa época não pode perder o trabalho só porque o addon mudou
-# de nome: os nomes antigos continuam sendo lidos, embora nunca mais escritos.
+# The addon was once called "metatailor_fit" and its groups carried an MT_
+# prefix. Nobody who painted back then should lose that work just because the
+# addon changed its name: the old names are still read, though never written.
 LEGACY_GROUPS = {
     RIGIDITY_GROUP: "MT_Rigidity",
     SHRINK_GROUP: "MT_ShrinkWeight",
     BUST_GROUP: "MT_Bust",
 }
 
-# Nomes de osso/grupo que indicam o busto. "chest" fica de fora de propósito:
-# em muitos rigs é o osso da caixa torácica, não da mama, e incluí-lo faria a
-# região pareada engolir o tronco inteiro.
+# Bone and group names that mean the bust. "chest" is deliberately left out:
+# in many rigs that is the ribcage bone rather than the breast, and including
+# it would make the paired region swallow the whole torso.
 BUST_WORDS = ("breast", "peito", "seio", "bust", "boob", "bosom", "mama")
 
 
@@ -37,518 +37,526 @@ def _is_mesh(self, obj):
 
 
 class DrapySettings(PropertyGroup):
-    # ------------------------------------------------------------- objetos
+    # ------------------------------------------------------------- objects
     body: PointerProperty(
-        name="Corpo",
+        name="Body",
         description=(
-            "A malha do personagem, que serve de alvo. Nada nela é "
-            "modificado: o addon só lê a superfície e os pesos"
+            "The character mesh, used as the target. Nothing in it is "
+            "modified: the addon only reads the surface and the weights"
         ),
         type=bpy.types.Object,
         poll=_is_mesh,
     )
     garment: PointerProperty(
-        name="Roupa",
+        name="Garment",
         description=(
-            "A peça a ajustar. É esta malha que o addon ALTERA — "
-            "faça uma cópia antes se quiser guardar o original"
+            "The piece to fit. This is the mesh the addon CHANGES. Make a "
+            "copy first if you want to keep the original"
         ),
         type=bpy.types.Object,
         poll=_is_mesh,
     )
 
-    # ------------------------------------------------------------- ajuste
+    # ----------------------------------------------------------------- fit
     preserve_looseness: BoolProperty(
-        name="Preservar folga",
+        name="Preserve looseness",
         description=(
-            "Mantém a folga original de cada vértice: a barra solta, a frente "
-            "aberta, a manga larga. DESLIGUE apenas para peças coladas à pele — "
-            "desligado, o casaco vira collant"
+            "Keeps each vertex's own clearance: the loose hem, the open "
+            "front, the wide sleeve. TURN OFF only for skin tight pieces. "
+            "With it off, a coat becomes a catsuit"
         ),
         default=True,
     )
     tighten: FloatProperty(
-        name="Apertar",
+        name="Tighten",
         description=(
-            "Aperta a peça aos poucos, mesmo com Preservar folga ligado. "
-            "0 (padrão) não aperta nada e respeita o caimento original; "
-            "1 leva todo vértice até a Folga mínima, como se a folga "
-            "estivesse desligada. Use valores pequenos, 0,1 a 0,3, para dar "
-            "uma ajustada sem perder o desenho da peça"
+            "Tightens the piece gradually, even with Preserve looseness on. "
+            "0 (default) tightens nothing and respects the original drape; "
+            "1 takes every vertex down to Minimum clearance, as if looseness "
+            "were off. Use small values, 0.1 to 0.3, to take a piece in "
+            "without losing its shape"
         ),
         default=0.0, min=0.0, max=1.0, precision=2,
     )
     offset: FloatProperty(
-        name="Folga mínima",
+        name="Minimum clearance",
         description=(
-            "O quanto a roupa fica afastada da pele, no mínimo. Padrão 4 mm. "
-            "É o que impede a peça de achatar contra o corpo. "
-            "SUBA (8 a 15 mm) se a pele aparecer através do tecido, ou se a "
-            "peça tiver espessura própria. "
-            "Se o problema for só no peito, não suba isto: use o painel Busto, "
-            "porque ali o alvo é que está errado, não a distância até ele"
+            "How far the garment stays off the skin, at the least. Default "
+            "4 mm. This is what keeps the piece from flattening against the "
+            "body. RAISE it (8 to 15 mm) if skin shows through the fabric, or "
+            "if the piece has thickness of its own. "
+            "If the problem is only at the chest, do not raise this: use the "
+            "Bust panel, because there it is the target that is wrong, not "
+            "the distance to it"
         ),
         default=0.004, min=0.0, max=0.5, step=0.01, precision=4, unit="LENGTH",
     )
     max_distance: FloatProperty(
-        name="Alcance",
+        name="Search range",
         description=(
-            "Até que distância procurar o corpo, a partir de cada vértice da "
-            "roupa. Padrão 25 cm. Vértices que não acharem corpo dentro disso "
-            "ficam parados, e o relatório conta quantos foram. "
-            "SUBA se a peça começar muito longe do corpo e partes dela não se "
-            "mexerem. BAIXE só em último caso: para manga agarrando tronco, o "
-            "remédio certo é Casar pela normal, não encurtar o alcance"
+            "How far to look for the body from each garment vertex. Default "
+            "25 cm. Vertices that find no body within that stay where they "
+            "are, and the report says how many. "
+            "RAISE it if the piece starts far from the body and parts of it "
+            "do not move. LOWER it only as a last resort: for a sleeve "
+            "grabbing the torso the right cure is Match along the normal, not "
+            "a shorter range"
         ),
         default=0.25, min=0.001, max=10.0, precision=3, unit="LENGTH",
     )
     require_face: BoolProperty(
-        name="Exigir face real",
+        name="Require a real face",
         description=(
-            "Antes de empurrar um vértice, confirma com um raio que existe "
-            "face do corpo na direção da correção. Ligado por padrão. "
-            "Protege contra BORDA ABERTA na malha do corpo: num torso cortado "
-            "na cintura, o ponto mais próximo de um vértice logo acima do "
-            "corte é o aro, e a normal do aro diz que o vértice está 30 cm "
-            "DENTRO do corpo — a correção então o teleporta para longe. "
-            "Em malha fechada não muda nada, medido: diferença 0,0 m, e "
-            "custa cerca de 2% do tempo numa casca de 12 mil vértices. "
-            "DESLIGUE só se o corpo for fechado e você quiser esses 2% de "
-            "volta"
+            "Before pushing a vertex, confirms with a ray that there is body "
+            "surface in the direction of the correction. On by default. "
+            "Protects against an OPEN BORDER in the body mesh: on a torso cut "
+            "at the waist, the nearest point to a vertex just above the cut "
+            "is the rim, and the rim's normal says that vertex is 30 cm "
+            "INSIDE the body, so the correction teleports it away. "
+            "On a closed mesh it changes nothing, measured: difference 0.0 m, "
+            "and it costs around 2% of the time on a 12 thousand vertex "
+            "shell. TURN IT OFF only if your body is closed and you want "
+            "those 2% back"
         ),
         default=True,
     )
     guided_rays: BoolProperty(
-        name="Casar pela normal",
+        name="Match along the normal",
         description=(
-            "Decide COM QUE PARTE DO CORPO cada vértice casa lançando um raio "
-            "para dentro da peça, na direção oposta à normal dela, em vez de "
-            "pegar o ponto do corpo mais próximo. Ligado por padrão. "
-            "Na axila e no colo o vértice fica entre duas superfícies viradas "
-            "uma para a outra: a manga fica entre o braço e o tronco, e se o "
-            "tronco estiver mais perto, a correção empurra a manga para dentro "
-            "do braço. A normal da peça sabe a resposta, porque o corpo que ela "
-            "veste está do lado de dentro dela. "
-            "DESLIGUE se o ajuste estiver lento demais (custa cerca de 10%) ou "
-            "se a peça tiver normais invertidas — aí a guia aponta para o lado "
-            "errado e é melhor o ponto mais próximo. "
-            "Só tem efeito com Preservar folga LIGADO"
+            "Decides WHICH PART OF THE BODY each vertex matches by casting a "
+            "ray into the piece, against its own normal, instead of taking "
+            "the nearest point on the body. On by default. "
+            "In the armpit and at the neckline a vertex sits between two "
+            "surfaces facing each other: the sleeve is between arm and torso, "
+            "and if the torso is nearer, the correction pushes the sleeve "
+            "into the arm. The garment's normal knows the answer, because the "
+            "body it dresses is on its inside. "
+            "TURN IT OFF if the fit is too slow (it costs around 10%) or if "
+            "the piece has flipped normals, where the guide points the wrong "
+            "way and the nearest point is the better answer. "
+            "Only has an effect with Preserve looseness ON"
         ),
         default=True,
     )
     normal_tolerance: FloatProperty(
-        name="Tolerância de normal",
+        name="Normal tolerance",
         description=(
-            "O quanto a normal da roupa e a do corpo precisam concordar para o "
-            "acerto valer, como cosseno: 0 aceita tudo até 90°, 1 exige "
-            "direções idênticas, -1 aceita qualquer coisa. "
-            "SUBA (0,3 a 0,5) se as costas da peça estiverem agarrando o peito "
-            "ou a frente agarrando as costas. "
-            "Só tem efeito com Preservar folga DESLIGADO"
+            "How much the garment normal and the body normal have to agree "
+            "for a hit to count, as a cosine: 0 accepts anything up to 90°, "
+            "1 demands identical directions, -1 accepts anything at all. "
+            "RAISE it (0.3 to 0.5) if the back of the piece is grabbing the "
+            "chest, or the front grabbing the back. "
+            "Only has an effect with Preserve looseness OFF"
         ),
         default=0.0, min=-1.0, max=1.0, precision=2,
     )
     step: FloatProperty(
-        name="Passo",
+        name="Step",
         description=(
-            "Quanto do caminho até o alvo percorrer em cada iteração. Padrão "
-            "0,6. Avançar por partes deixa a relaxação acompanhar e evita que "
-            "a malha se dobre sobre si mesma. "
-            "BAIXE (0,3) se a peça estiver embolando ou criando vincos "
-            "estranhos; suba só se o ajuste estiver ficando a meio caminho"
+            "How much of the way to the target to travel per iteration. "
+            "Default 0.6. Moving in steps lets the relaxation keep up and "
+            "keeps the mesh from folding onto itself. "
+            "LOWER it (0.3) if the piece is bunching up or making odd "
+            "creases; raise it only if the fit is stopping halfway"
         ),
         default=0.6, min=0.05, max=1.0, precision=2,
     )
     iterations: IntProperty(
-        name="Iterações",
+        name="Iterations",
         description=(
-            "Quantas vezes repetir o ciclo completo: projetar, aplicar "
-            "rigidez, relaxar e despenetrar. Padrão 6. "
-            "SUBA (10 a 15) se sobrar penetração ou a peça não tiver chegado "
-            "ao corpo. Cada iteração custa tempo quase linear: dobrar o "
-            "número dobra a espera"
+            "How many times to repeat the whole cycle: project, apply "
+            "rigidity, relax and depenetrate. Default 6. "
+            "RAISE it (10 to 15) if penetration is left over or the piece has "
+            "not reached the body. Each iteration costs about the same, so "
+            "doubling the number doubles the wait"
         ),
         default=6, min=1, max=60,
     )
 
-    # ------------------------------------------------------------- rigidez
+    # ------------------------------------------------------------ rigidity
     use_rigidity: BoolProperty(
-        name="Usar rigidez",
+        name="Use rigidity",
         description=(
-            f"Lê o grupo de vértices '{RIGIDITY_GROUP}' da roupa. O que você "
-            "pintar ali se move como peça sólida — gira e desloca, mas não "
-            "deforma nem muda de tamanho. É para fivela, botão, placa e "
-            "bolso, que derreteriam num shrinkwrap comum"
+            f"Reads the '{RIGIDITY_GROUP}' vertex group on the garment. "
+            "Whatever you paint there moves as a solid piece: it rotates and "
+            "travels, but does not deform or change size. It is for buckles, "
+            "buttons, plates and pockets, which a plain shrinkwrap melts"
         ),
         default=True,
     )
     rigidity_spread: IntProperty(
-        name="Espalhar",
+        name="Spread",
         description=(
-            "Expande a região rígida por tantos anéis de vértices ao redor do "
-            "que você pintou, com queda suave. Padrão 0, não espalha. "
-            "SUBA (2 a 4) quando a borda da peça dura estiver enrugando: o "
-            "tecido logo em volta precisa de uma transição"
+            "Expands the rigid region by this many rings of vertices around "
+            "what you painted, fading out. Default 0, no spread. "
+            "RAISE it (2 to 4) when the edge of a hard piece wrinkles: the "
+            "fabric right around it needs a transition"
         ),
         default=0, min=0, max=20,
     )
     rigidity_threshold: FloatProperty(
-        name="Limiar",
+        name="Threshold",
         description=(
-            "Peso mínimo para um vértice contar como rígido. Padrão 0,05. "
-            "Vértices rígidos conectados formam um conglomerado, que se move "
-            "inteiro como peça sólida. "
-            "SUBA se a pintura fraca das bordas estiver grudando peças duras "
-            "vizinhas num bloco só"
+            "Minimum weight for a vertex to count as rigid. Default 0.05. "
+            "Connected rigid vertices form a cluster, and a cluster moves as "
+            "one solid piece. "
+            "RAISE it if faint paint along the edges is gluing neighbouring "
+            "hard pieces into a single block"
         ),
         default=0.05, min=0.0, max=1.0, precision=3,
     )
 
-    # ---------------------------------------------------------- relaxação
+    # ---------------------------------------------------------- relaxation
     relax_iterations: IntProperty(
-        name="Iterações",
+        name="Iterations",
         description=(
-            "Passadas de relaxação dentro de CADA ciclo de ajuste. Padrão 4. "
-            "A relaxação redistribui a malha depois que a projeção a puxou. "
-            "SUBA se os triângulos estiverem esticados ou amontoados; 0 "
-            "desliga e costuma deixar a peça rasgada visualmente"
+            "Relaxation passes inside EACH fit cycle. Default 4. Relaxation "
+            "redistributes the mesh after the projection has pulled on it. "
+            "RAISE it if triangles are stretched or bunched up; 0 turns it "
+            "off and usually leaves the piece looking torn"
         ),
         default=4, min=0, max=40,
     )
     stretch_stiffness: FloatProperty(
-        name="Estiramento",
+        name="Stretch",
         description=(
-            "Força da mola de comprimento das arestas DENTRO da banda livre. "
-            "Padrão 0,5. Quem sai da banda volta com força total, sempre — "
-            "este controle não afeta isso. "
-            "Para deixar a peça cobrir uma saliência use 'Esticar até', não "
-            "este: medido, baixar esta força a zero cobre tanto quanto a banda "
-            "mas distorce mais (pico 3,87x contra 3,26x)"
+            "Strength of the edge length spring INSIDE the free band. "
+            "Default 0.5. Anything outside the band is corrected at full "
+            "strength regardless, and this control does not affect that. "
+            "To make the piece cover a bulge use 'Stretch up to', not this "
+            "one: measured, taking this to zero covers as much as the band "
+            "does but distorts more (peak 3.87x against 3.26x)"
         ),
         default=0.5, min=0.0, max=1.0, precision=2,
     )
     limit_fold: BoolProperty(
-        name="Impedir inversão",
+        name="Prevent flipping",
         description=(
-            "Verifica cada passo de relaxação e desfaz, só nos triângulos "
-            "culpados, a parte da correção que virou o triângulo do avesso. "
-            "Ligado por padrão. Quando um triângulo inverte, a rigidez de "
-            "dobra passa a defender a forma errada dali em diante. "
-            "No padrão de 4 iterações é quase empate (37 triângulos "
-            "invertidos contra 43), porque as inversões que sobram nascem na "
-            "projeção, não aqui; com 20 iterações de relaxação a menor área de "
-            "triângulo melhora 13 vezes. Ou seja: é a proteção de quem subiu "
-            "as Iterações para cobrir um relevo. Custa 6% do tempo em 24 mil "
-            "vértices. "
-            "DESLIGUE só para medir o efeito dela, ou se precisar desses 6%"
+            "Checks every relaxation step and undoes, on the guilty triangles "
+            "only, the part of the correction that turned a triangle inside "
+            "out. On by default. Once a triangle flips, the bending stiffness "
+            "starts defending the wrong shape from then on. "
+            "At the default 4 iterations it is close to a tie (37 flipped "
+            "triangles against 43), because the flips that remain are born in "
+            "the projection and not here; at 20 relaxation iterations the "
+            "smallest triangle area improves 13 fold. So it is the safety net "
+            "for anyone who raised Iterations to cover a bulge. It costs 6% "
+            "of the time on 24 thousand vertices. "
+            "TURN IT OFF only to measure its effect, or if you need those 6%"
         ),
         default=True,
     )
     stretch_min: FloatProperty(
-        name="Encolher até",
+        name="Shrink down to",
         description=(
-            "Piso da banda livre de comprimento das arestas, em múltiplos do "
-            "original. Padrão 0,95: quase nenhuma folga para ENCOLHER, de "
-            "propósito. Quem compra cobertura de relevo é o teto; soltar o "
-            "piso só deixou triângulo colapsar (medido: com 0,65 uma aresta "
-            "encolheu a 0,10 do original, contra 0,34 com 0,95). "
-            "BAIXE se a peça precisar franzir numa cintura ou num punho; "
-            "SUBA se o tecido estiver amontoando em vez de assentar"
+            "Floor of the free edge length band, in multiples of the "
+            "original. Default 0.95: almost no room to SHRINK, on purpose. "
+            "What buys bulge coverage is the ceiling; loosening the floor "
+            "only let triangles collapse (measured: at 0.65 an edge shrank to "
+            "0.10 of its original length, against 0.34 at 0.95). "
+            "LOWER it if the piece needs to gather at a waist or a cuff; "
+            "RAISE it if the fabric is bunching instead of settling"
         ),
         default=0.95, min=0.1, max=1.0, precision=2,
     )
     stretch_max: FloatProperty(
-        name="Esticar até",
+        name="Stretch up to",
         description=(
-            "Teto da banda livre de comprimento das arestas, em múltiplos do "
-            "original. Padrão 1,6 (pode esticar 60%). É esta a alavanca de "
-            "COBERTURA de relevo: medido no busto, 1,35 não descobre mama "
-            "nenhuma a menos que a mola dura, e 1,6 derruba de 835 para 694. "
-            "SUBA se a peça não estiver conseguindo subir por cima de um "
-            "relevo; BAIXE se os triângulos estiverem esticados e o tecido "
-            "afinando. Acima de 1,6 a cobertura não melhorou mais nos testes"
+            "Ceiling of the free edge length band, in multiples of the "
+            "original. Default 1.6 (may stretch by 60%). This is the lever "
+            "for bulge COVERAGE: measured on the bust, 1.35 uncovers no more "
+            "breast than the stiff spring does, and 1.6 takes it from 835 "
+            "down to 694. "
+            "RAISE it if the piece cannot climb over a bulge; LOWER it if "
+            "triangles are stretched and the fabric is thinning. Above 1.6 "
+            "coverage stopped improving in the tests"
         ),
         default=1.6, min=1.0, max=4.0, precision=2,
     )
     stretch_inner: FloatProperty(
-        name="Mola na banda",
+        name="Spring inside the band",
         description=(
-            "O quanto a aresta ainda é puxada de volta ao comprimento "
-            "original enquanto está DENTRO da banda. Padrão 0,08 — fraca de "
-            "propósito, só para a malha não derivar. "
-            "SUBA se a malha estiver ficando irregular em região sem relevo; "
-            "0 solta completamente dentro da banda"
+            "How much an edge is still pulled back to its original length "
+            "while it is INSIDE the band. Default 0.08, weak on purpose, just "
+            "enough to keep the mesh from drifting. "
+            "RAISE it if the mesh is going irregular in an area with no "
+            "bulge; 0 lets it go completely inside the band"
         ),
         default=0.08, min=0.0, max=1.0, precision=2,
     )
     bend_stiffness: FloatProperty(
-        name="Dobra",
+        name="Bend",
         description=(
-            "Força com que a curvatura original de cada região é preservada. "
-            "Padrão 0,15. Segura o vinco e o caimento. "
-            "SUBA se a superfície estiver ondulando ou enrugando sozinha; "
-            "BAIXE se a peça estiver dura demais para acompanhar o corpo"
+            "How strongly each region's original curvature is preserved. "
+            "Default 0.15. It holds creases and drape. "
+            "RAISE it if the surface is rippling or wrinkling by itself; "
+            "LOWER it if the piece is too stiff to follow the body"
         ),
         default=0.15, min=0.0, max=1.0, precision=2,
     )
 
-    # -------------------------------------------------------- busto pareado
+    # ----------------------------------------------------------- paired bust
     use_bust: BoolProperty(
-        name="Parear busto",
+        name="Pair the bust",
         description=(
-            "Liga a região do busto da roupa à do corpo. Sem isso, um vértice "
-            "sobre o seio acha como ponto mais próximo a costela logo abaixo e "
-            "assenta ali — e a mama fica para fora do tecido"
+            "Ties the garment's bust region to the body's. Without it, a "
+            "vertex over the breast finds the rib just below as its nearest "
+            "point and settles there, leaving the breast outside the fabric"
         ),
         default=True,
     )
     bust_marker: PointerProperty(
-        name="Marcador",
+        name="Marker",
         description=(
-            "Um Empty posto no bico da taça da ROUPA, onde ela está hoje. É "
-            "daí que o addon tira duas coisas: que área da peça é a taça (um "
-            "Raio em volta do marcador) e para onde ela tem de ir (o bico do "
-            "peito da personagem). "
-            "Encoste o marcador no tecido — com snap à superfície, se puder. "
-            "Pôr o marcador no ar, a alguns centímetros do pano, desloca a "
-            "taça junto e ela passa do peito"
+            "An Empty placed at the tip of the cup on the GARMENT, where it "
+            "sits today. The addon takes two things from it: which part of "
+            "the piece is the cup (a Radius around the marker) and where it "
+            "has to go (the tip of the character's breast). "
+            "Put the marker against the fabric, with surface snapping if you "
+            "can. A marker left in the air a few centimetres off the cloth "
+            "takes the cup with it, past the breast"
         ),
         type=bpy.types.Object,
     )
     bust_mirror: BoolProperty(
-        name="Espelhar",
+        name="Mirror",
         description=(
-            "Dá o marcador do outro lado sozinho, refletido no eixo do corpo. "
-            "Com isso você coloca um só. "
-            "O espelho é no eixo do CORPO, não no x=0 da cena, para o "
-            "personagem poder estar fora da origem. "
-            "DESLIGUE para um peito assimétrico, e ponha o segundo marcador "
-            "à mão em Marcador do outro lado"
+            "Gives you the marker on the other side automatically, reflected "
+            "across the body's axis, so you only place one. "
+            "The mirror is across the BODY's axis, not the scene's x=0, so "
+            "the character can stand away from the origin. "
+            "TURN IT OFF for an asymmetric chest and place the second marker "
+            "by hand in Marker on the other side"
         ),
         default=True,
     )
     bust_marker_r: PointerProperty(
-        name="Marcador do outro lado",
+        name="Marker on the other side",
         description=(
-            "O segundo marcador, para quando Espelhar está desligado. Só é "
-            "usado nesse caso"
+            "The second marker, for when Mirror is off. It is only used in "
+            "that case"
         ),
         type=bpy.types.Object,
     )
     bust_radius: FloatProperty(
-        name="Raio",
+        name="Radius",
         description=(
-            "Que pedaço da roupa o marcador pega em volta dele. Padrão 8 cm. "
-            "Perto do marcador o tecido é puxado inteiro e vai soltando até a "
-            "borda, sem deixar vinco. "
-            "SUBA se só o bico da taça descer e o resto ficar para trás. "
-            "BAIXE se a peça estiver sendo puxada muito além do peito — ombro, "
-            "barriga. O botão Conferir diz quantos vértices entraram"
+            "How much of the garment the marker takes with it. Default 8 cm. "
+            "Near the marker the fabric is pulled in full and it lets go "
+            "gradually towards the edge, leaving no crease. "
+            "RAISE it if only the tip of the cup comes down and the rest "
+            "stays behind. LOWER it if the piece is being pulled well past "
+            "the chest, into the shoulder or the belly. The Check button says "
+            "how many vertices were caught"
         ),
         default=0.08, min=0.005, max=0.5, precision=3, unit="LENGTH",
     )
     bust_body_marker: PointerProperty(
-        name="Marcador no corpo",
+        name="Marker on the body",
         description=(
-            "Opcional, e quase sempre desnecessário: um Empty no bico do peito "
-            "do CORPO. Só serve quando o rig não tem osso de peito "
-            "(breast, peito, seio, bust…) e por isso o addon não acha o alvo "
-            "sozinho. O botão Conferir avisa quando esse é o caso. "
-            "Com Espelhar ligado, este também é espelhado"
+            "Optional, and almost never needed: an Empty at the tip of the "
+            "breast on the BODY. It is only for rigs with no breast bone "
+            "(breast, bust, boob, seio, peito…), where the addon cannot find "
+            "the target on its own. The Check button tells you when that is "
+            "the case. With Mirror on, this one is mirrored too"
         ),
         type=bpy.types.Object,
     )
     bust_offset: FloatProperty(
-        name="Folga no busto",
+        name="Bust clearance",
         description=(
-            "Folga a MAIS que o resto da peça, só nos vértices marcados como "
-            "busto. Padrão 6 mm, somados à Folga mínima — com os dois no "
-            "padrão, a taça fica a 10 mm da pele e o resto a 4 mm. "
-            "Vale tanto na projeção quanto na despenetração. "
-            "SUBA se o bico do seio ainda marcar através do tecido"
+            "Clearance ON TOP of the rest of the piece, on the vertices "
+            "marked as bust. Default 6 mm, added to Minimum clearance: with "
+            "both at their defaults the cup sits 10 mm off the skin and the "
+            "rest 4 mm. "
+            "It applies both in the projection and in the depenetration. "
+            "RAISE it if the nipple still shows through the fabric"
         ),
         default=0.006, min=0.0, max=0.1, precision=4, unit="LENGTH",
     )
 
-    # ------------------------------------------------------ despenetração
+    # ------------------------------------------------------- depenetration
     depenetrate: BoolProperty(
-        name="Despenetrar",
+        name="Depenetrate",
         description=(
-            "Última etapa de cada ciclo: empurra para fora todo vértice que "
-            "ficou do lado de dentro da pele. É a rede de segurança contra "
-            "axila, virilha e vincos. Desligar quase sempre deixa penetração "
-            "para trás"
+            "Last stage of each cycle: pushes out every vertex that ended up "
+            "inside the skin. It is the safety net for armpits, crotches and "
+            "creases. Turning it off almost always leaves penetration behind"
         ),
         default=True,
     )
     depen_margin: FloatProperty(
-        name="Margem",
+        name="Margin",
         description=(
-            "A que distância da pele parar o vértice que foi empurrado para "
-            "fora. Padrão 2 mm. "
-            "Ande junto com a Folga mínima: subir só a folga não adianta "
-            "muito, porque esta etapa roda por último e traz o vértice de "
-            "volta para a margem. Para uma peça com espessura, 5 mm"
+            "How far from the skin to stop a vertex that was pushed out. "
+            "Default 2 mm. "
+            "Move it together with Minimum clearance: raising the clearance "
+            "alone does little, because this stage runs last and brings the "
+            "vertex back to the margin. For a piece with thickness, 5 mm"
         ),
         default=0.002, min=0.0, max=0.5, precision=4, unit="LENGTH",
     )
     depen_strength: FloatProperty(
-        name="Força",
+        name="Strength",
         description=(
-            "Que fração da correção aplicar por ciclo. Padrão 1, corrige tudo "
-            "de uma vez. "
-            "BAIXE (0,3 a 0,5) se a peça estiver pulando ou tremendo entre "
-            "iterações; aí ela converge mais devagar, porém mais estável"
+            "What fraction of the correction to apply per cycle. Default 1, "
+            "which corrects everything at once. "
+            "LOWER it (0.3 to 0.5) if the piece is jumping or jittering "
+            "between iterations. It then converges more slowly, but steadily"
         ),
         default=1.0, min=0.0, max=1.0, precision=2,
     )
     depen_lower_fade: FloatProperty(
-        name="Atenuar embaixo",
+        name="Fade out at the bottom",
         description=(
-            "Desliga a despenetração aos poucos na faixa de baixo da peça, "
-            "como fração da altura dela. 0,1 = os 10% inferiores. Padrão 0. "
-            "SUBA para barras, punhos e canos de bota não serem inflados para "
-            "fora do tornozelo"
+            "Fades the depenetration out over the lower band of the piece, as "
+            "a fraction of its height. 0.1 = the bottom 10%. Default 0. "
+            "RAISE it to keep hems, cuffs and boot shafts from being inflated "
+            "off the ankle"
         ),
         default=0.0, min=0.0, max=0.5, precision=2,
     )
     depen_upper_fade: FloatProperty(
-        name="Atenuar em cima",
+        name="Fade out at the top",
         description=(
-            "O mesmo, na faixa de cima da peça: 0,1 = os 10% superiores. "
-            "Padrão 0. Útil para gola e cavas. "
-            "CUIDADO num top curto: ali o peito está na faixa de cima, e "
-            "atenuar faz a mama atravessar o tecido"
+            "The same, over the upper band: 0.1 = the top 10%. Default 0. "
+            "Useful for collars and armholes. "
+            "CAREFUL on a short top: there the chest is in the upper band, "
+            "and fading out sends the breast through the fabric"
         ),
         default=0.0, min=0.0, max=0.5, precision=2,
     )
 
-    # ------------------------------------------------------------- pesos
+    # ------------------------------------------------------------- weights
     weight_search: FloatProperty(
-        name="Alcance",
+        name="Search range",
         description=(
-            "Até que distância procurar a pele para copiar os pesos dela. "
-            "Padrão 10 cm. Um vértice que não achar corpo nesse raio fica sem "
-            "peso nenhum e não acompanha o esqueleto. "
-            "SUBA se partes da roupa ficarem paradas quando o corpo se move"
+            "How far to look for skin to copy weights from. Default 10 cm. A "
+            "vertex that finds no body within that radius gets no weight at "
+            "all and does not follow the skeleton. "
+            "RAISE it if parts of the garment stay put when the body moves"
         ),
         default=0.1, min=0.001, max=5.0, precision=3, unit="LENGTH",
     )
     weight_smooth: IntProperty(
-        name="Suavização",
+        name="Smoothing",
         description=(
-            "Passadas de suavização, aplicadas SÓ onde a transferência ficou "
-            "em dúvida. Padrão 6. "
-            "SUBA se aparecerem costuras ou vincos duros ao animar; "
-            "BAIXE se a roupa estiver mole demais em regiões de detalhe, como "
-            "dedos ou o contorno do seio"
+            "Smoothing passes, applied ONLY where the transfer was in doubt. "
+            "Default 6. "
+            "RAISE it if seams or hard creases show up when animating; "
+            "LOWER it if the garment is too soft in detailed areas, such as "
+            "fingers or the contour of the breast"
         ),
         default=6, min=0, max=40,
     )
     weight_uncertainty: FloatProperty(
-        name="Limiar de dúvida",
+        name="Doubt threshold",
         description=(
-            "A partir de que nível de incerteza suavizar. Padrão 0,35. "
-            "A incerteza vem de normais divergentes, distância até a pele e "
-            "discordância com os vizinhos. "
-            "MENOR suaviza mais área; MAIOR preserva mais definição e só "
-            "mexe no que está realmente duvidoso"
+            "The level of uncertainty at which to start smoothing. Default "
+            "0.35. Uncertainty comes from diverging normals, distance to the "
+            "skin and disagreement with the neighbours. "
+            "LOWER smooths more area; HIGHER keeps more definition and only "
+            "touches what is genuinely doubtful"
         ),
         default=0.35, min=0.0, max=1.0, precision=2,
     )
     max_influences: IntProperty(
-        name="Ossos por vértice",
+        name="Bones per vertex",
         description=(
-            "Quantos ossos no máximo podem influenciar cada vértice; o resto "
-            "é descartado e os que ficam são renormalizados. Padrão 4, que é "
-            "o que motores de jogo costumam aceitar. "
-            "SUBA para 8 se for ficar só no Blender e notar perda de "
-            "qualidade em ombro ou quadril. 0 não poda nada"
+            "At most how many bones may influence each vertex; the rest are "
+            "dropped and the survivors renormalised. Default 4, which is what "
+            "game engines usually accept. "
+            "RAISE it to 8 if you are staying in Blender and notice quality "
+            "loss at the shoulder or the hip. 0 prunes nothing"
         ),
         default=4, min=0, max=16,
     )
     add_armature: BoolProperty(
-        name="Adicionar modificador",
+        name="Add modifier",
         description=(
-            "Cria o modificador Armature na roupa apontando para o esqueleto "
-            "do corpo, se ainda não houver um. Sem ele a roupa tem os pesos "
-            "mas não segue o esqueleto: fica parada no espaço"
+            "Creates the Armature modifier on the garment pointing at the "
+            "body's skeleton, if there is not one already. Without it the "
+            "garment has the weights but does not follow the skeleton: it "
+            "stays put in space"
         ),
         default=True,
     )
 
-    # ------------------------------------------------------------- pincel
+    # --------------------------------------------------------------- brush
     brush_radius: FloatProperty(
-        name="Raio do pincel",
+        name="Brush radius",
         description=(
-            "Tamanho da área que uma pincelada agarra, em metros. Dentro do "
-            "pincel o pano acompanha o mouse inteiro; na borda ele não "
-            "acompanha nada, com uma passagem suave entre os dois. Também se "
-            "muda com a roda do mouse durante a pincelada"
+            "The size of the area one stroke grabs, in metres. At the centre "
+            "the cloth follows the mouse completely; at the edge it does not "
+            "follow at all, with a smooth transition in between. The mouse "
+            "wheel also changes it while the brush is running"
         ),
         default=0.06, min=0.002, max=0.5, step=0.1, precision=3, unit="LENGTH",
     )
     brush_rings: IntProperty(
-        name="Anéis de folga",
+        name="Slack rings",
         description=(
-            "Quantos anéis de vértices além do pincel entram na conta. São "
-            "eles que recebem o estiramento da pincelada: com zero, o pano "
-            "esticado para na borda do pincel e a emenda aparece. Mais anéis "
-            "deixam a pincelada mais macia e um pouco mais cara"
+            "How many rings of vertices beyond the brush take part in the "
+            "solve. They are where the stretch from the stroke goes: at zero "
+            "the stretched cloth stops dead at the edge of the brush and the "
+            "seam shows. More rings make a softer and slightly costlier "
+            "stroke"
         ),
         default=2, min=0, max=8,
     )
     brush_settle: IntProperty(
-        name="Assentar ao soltar",
+        name="Settle on release",
         description=(
-            "Iterações do solver rodadas quando o botão do mouse é solto. "
-            "Durante o arrasto roda uma por evento, para o pincel acompanhar "
-            "a mão; ao soltar vale gastar mais e deixar o pedaço descansar"
+            "Solver iterations run when the mouse button is released. During "
+            "the drag it runs one per event, so the brush keeps up with your "
+            "hand; on release it is worth spending more and letting the patch "
+            "come to rest"
         ),
         default=8, min=1, max=40,
     )
 
-    # -------------------------------------------------------------- geral
+    # ------------------------------------------------------------- general
     use_rest_pose: BoolProperty(
-        name="Trabalhar na pose de descanso",
+        name="Work in rest pose",
         description=(
-            "Coloca o esqueleto em pose de descanso durante o ajuste e a "
-            "transferência de pesos, e devolve a pose no fim. Use quando a "
-            "roupa foi modelada numa pose diferente da atual do corpo — por "
-            "exemplo roupa em T-pose e corpo em A-pose. Sem isso, a manga "
-            "fica longe do braço e os pesos vêm do tronco"
+            "Puts the skeleton in rest pose during the fit and the weight "
+            "transfer, and gives the pose back at the end. Use it when the "
+            "garment was modelled in a different pose from the body's current "
+            "one, for example a T-pose garment on an A-pose body. Without it "
+            "the sleeve stays far from the arm and the weights come from the "
+            "torso"
         ),
         default=True,
     )
     pose_angle: FloatProperty(
-        name="Ângulo dos braços",
+        name="Arm angle",
         description=(
-            "Ângulo dos braços abaixo da horizontal na pose temporária. "
-            "0° = T-pose, que é como a maioria das roupas vem modelada"
+            "Angle of the arms below horizontal in the temporary pose. "
+            "0° = T-pose, which is how most garments are modelled"
         ),
-        # Em graus, não em radianos: o valor é lido direto pelo operador.
+        # Degrees, not radians: the operator reads the value directly.
         default=0.0, min=-30.0, max=90.0, step=100, precision=0,
     )
     temp_pose: StringProperty(
-        name="Pose guardada",
-        description="Pose do esqueleto antes da pose temporária, para devolvê-la depois",
+        name="Stored pose",
+        description="The skeleton's pose before the temporary one, to give it back later",
         default="",
         options={"HIDDEN"},
     )
     temp_pose_armature: StringProperty(
-        name="Esqueleto da pose guardada",
+        name="Skeleton of the stored pose",
         default="",
         options={"HIDDEN"},
     )
     use_evaluated_body: BoolProperty(
-        name="Corpo com modificadores",
+        name="Body with modifiers",
         description=(
-            "Ajusta ao corpo como ele APARECE na tela, com modificadores, "
-            "shape keys e pose aplicados. Ligado é quase sempre o certo: é "
-            "esse o corpo que o espectador vê. "
-            "Desligue só para mirar a malha base, antes dos modificadores — "
-            "com um shape key de peito ativo, por exemplo, desligar faz a "
-            "roupa ser ajustada ao busto menor e depois ser atravessada"
+            "Fits to the body as it APPEARS on screen, with modifiers, shape "
+            "keys and pose applied. On is almost always right: that is the "
+            "body the viewer sees. "
+            "Turn it off only to aim at the base mesh, before modifiers. With "
+            "a breast shape key active, for instance, turning it off fits the "
+            "garment to the smaller bust and the body then comes through"
         ),
         default=True,
     )

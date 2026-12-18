@@ -124,8 +124,8 @@ stretch, which is on the way up over a bulge. The relaxation undoes part of what
 the projection just gained.
 
 Length is now free inside a **band** around rest. Inside the band only a weak
-spring acts (*Mola na banda*, 0.08). Outside it the correction comes back at
-**full strength**, independent of the *Estiramento* control, and that
+spring acts (*Spring inside the band*, 0.08). Outside it the correction comes back at
+**full strength**, independent of the *Stretch* control, and that
 distinction in authority is the whole feature. The first version applied the
 user's strength to the excess as well, and then the band limited nothing: the
 99th percentile of stretch went **up** from 1.88x to 2.34x instead of down,
@@ -140,7 +140,7 @@ the honest measure (`test_bust.py::uncovered`, which looks from the body's side)
 | stiff spring (before) | 835 / 2065 | 3.43x | 1.88x | 0.32x |
 | band 0.65 to 1.6 | 694 / 2065 | 3.26x | 2.32x | **0.10x** |
 | **band 0.95 to 1.6** | **702 / 2065** | 3.25x | **1.74x** | **0.34x** |
-| loose spring (*Estiramento* = 0) | 678 / 2065 | 3.87x | 2.60x | n/a |
+| loose spring (*Stretch* = 0) | 678 / 2065 | 3.87x | 2.60x | n/a |
 
 Two conclusions that cost measurement:
 
@@ -212,7 +212,7 @@ upper bands of the garment, which is where hems and cuffs are.
 
 ## The bust: a marker, not painting
 
-The *Busto* panel exists because of two different problems, and separating them
+The *Bust* panel exists because of two different problems, and separating them
 is worth it, because they need different solutions.
 
 **Problem 1: correspondence is wrong where the body is convex.** The body point
@@ -244,7 +244,7 @@ test caught it.
 
 The shape of the cup already carries the volume of the breast. What is missing
 is for it to be in the right place. So the tip of the cup goes to the tip of the
-chest plus the fit clearance, which is *Folga mínima* plus *Folga no busto*,
+chest plus the fit clearance, which is *Minimum clearance* plus *Bust clearance*,
 around 10 mm. The pull comes out almost purely vertical: 16 mm sideways against
 165 mm of drop, in the fixture.
 
@@ -378,7 +378,7 @@ influences per vertex and renormalises.
 
 Measured on one machine, 6 iterations:
 
-| Vertices | Fit | Fit without *Casar pela normal* | Weights |
+| Vertices | Fit | Fit without *Match along the normal* | Weights |
 |---|---|---|---|
 | 7,000 | 1.2 s | 1.1 s | 0.5 s |
 | 24,000 | 5.2 s | 4.7 s | 1.9 s |

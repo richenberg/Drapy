@@ -34,7 +34,7 @@ The tests find the addon from their own location, so the repo can live anywhere.
 
 ## Three results that look like failures and are not
 
-* `test_detect.py` prints `Error: 'Rig' é um rig de controle...`. That is the
+* `test_detect.py` prints `Error: 'Rig' is a control rig...`. That is the
   deliberate refusal the test is checking for. Counting `Error:` lines as
   failures gives a false positive here.
 * `test_install.py` exits with code **255**, from its own `quit_blender()` call.
@@ -56,7 +56,7 @@ The tests find the addon from their own location, so the repo can live anywhere.
 | `test_borda.py` | The open border on the body mesh. A tube with no caps, built by hand because Blender's cylinder comes with them. Locks the 303 mm teleport becoming 0 mm, and in the other direction that on a closed sphere the check changes **nothing**, difference 0.0 m rather than "small". |
 | `test_dobra.py` | Triangle flipping during relaxation steps. Locks the gain where it exists (smallest area 13x better with 20 iterations), says out loud that at the default it is close to a tie, and locks the regression from the discarded variant: penetration has to stay at zero. |
 | `test_marker.py` | The too-high top, by the maths. With region pairing the cup drops 0.0 cm, with the marker 13.4 cm, stopping at chest height. Also that the pulled area is local, that the mirror reflects across the body's axis and that nothing outside the radius moves. |
-| `test_marker_ops.py` | The same through the user's path, with an Empty in the scene and the panel's buttons. Checks that the Empty is read in world space, that the mirror pulls the other side, that **Conferir** warns when the marker is in the air, that a rig **with no chest bone** is refused with an explanation and works again with *Marcador no corpo*, and that with no marker nothing is pulled. |
+| `test_marker_ops.py` | The same through the user's path, with an Empty in the scene and the panel's buttons. Checks that the Empty is read in world space, that the mirror pulls the other side, that **Check** warns when the marker is in the air, that a rig **with no chest bone** is refused with an explanation and works again with *Marker on the body*, and that with no marker nothing is pulled. |
 | `test_axila.py` | The sleeve between arm and torso. By nearest point it ends 19.3 mm from the arm, closer than it started. Matching along the garment's normal, 25.0 mm, exactly the clearance asked for. The fixture is hand built: two closed boxes facing each other and a patch of sleeve in the gap, nearer the torso. |
 | `test_brush.py` | The pull brush. Nothing outside the brushed patch moves, by **exactly** zero and not by a small number; a stroke pushed into the body leaves the cloth 4.5 mm outside it; a stroke costs 4.3 ms on 8066 vertices, which is a frame to spare at 60 fps; and asking for more rings gives a bigger patch, which `Topology.dilate` silently did not. |
 | `test_detect.py` | Arm bone detection, including the control rig refusal. |

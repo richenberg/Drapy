@@ -1,4 +1,4 @@
-"""Painel na barra lateral (tecla N) da viewport 3D."""
+"""The sidebar panel in the 3D viewport, under the N key."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ class DrapyPanelBase:
 
 
 class DR_PT_main(DrapyPanelBase, Panel):
-    bl_label = "Ajuste de Roupa"
+    bl_label = "Garment Fit"
     bl_idname = "DR_PT_main"
 
     def draw(self, context):
@@ -26,11 +26,11 @@ class DR_PT_main(DrapyPanelBase, Panel):
         col.prop(s, "body", icon="OUTLINER_OB_ARMATURE")
         col.prop(s, "garment", icon="MOD_CLOTH")
 
-        # Avisos úteis antes de rodar.
+        # Warnings worth seeing before running anything.
         if s.body is not None and s.body is s.garment:
-            layout.label(text="Corpo e roupa são o mesmo objeto", icon="ERROR")
+            layout.label(text="Body and garment are the same object", icon="ERROR")
 
-        # --- estado da pose: a causa nº 1 de manga torta ---
+        # --- pose state: the number one cause of a twisted sleeve ---
         from . import ops as _ops
 
         armature = _ops.find_armature(s.body)
@@ -38,14 +38,14 @@ class DR_PT_main(DrapyPanelBase, Panel):
             box = layout.box()
             posed = _ops.is_posed(armature)
             if posed:
-                box.label(text=f"{armature.name}: em pose", icon="ARMATURE_DATA")
+                box.label(text=f"{armature.name}: posed", icon="ARMATURE_DATA")
                 if s.use_rest_pose:
-                    box.label(text="Será usada a pose de descanso", icon="CHECKMARK")
+                    box.label(text="The rest pose will be used", icon="CHECKMARK")
                 else:
-                    box.label(text="Roupa e corpo em poses diferentes!", icon="ERROR")
-                    box.label(text="Ligue 'pose de descanso' em Ajuste")
+                    box.label(text="Garment and body are in different poses", icon="ERROR")
+                    box.label(text="Turn on 'rest pose' under Fit")
             else:
-                box.label(text=f"{armature.name}: em descanso", icon="ARMATURE_DATA")
+                box.label(text=f"{armature.name}: at rest", icon="ARMATURE_DATA")
 
         layout.separator()
 
@@ -56,7 +56,7 @@ class DR_PT_main(DrapyPanelBase, Panel):
 
 
 class DR_PT_fit(DrapyPanelBase, Panel):
-    bl_label = "Ajuste"
+    bl_label = "Fit"
     bl_parent_id = "DR_PT_main"
 
     def draw(self, context):
@@ -73,8 +73,8 @@ class DR_PT_fit(DrapyPanelBase, Panel):
 
         if not s.preserve_looseness:
             box = layout.box()
-            box.label(text="Peça será colada à pele", icon="ERROR")
-            box.label(text="Casacos e saias perdem o caimento")
+            box.label(text="The piece will be glued to the skin", icon="ERROR")
+            box.label(text="Coats and skirts lose their drape")
 
         col = layout.column()
         col.prop(s, "offset")
@@ -84,8 +84,8 @@ class DR_PT_fit(DrapyPanelBase, Panel):
         col = layout.column()
         col.prop(s, "step")
 
-        # Fora do `sub` de propósito: a validação de face também protege a
-        # despenetração, que roda com folga preservada ou não.
+        # Outside the `sub` on purpose: the face check also protects the
+        # depenetration, which runs whether looseness is preserved or not.
         col.prop(s, "require_face")
 
         sub = col.column()
@@ -102,13 +102,14 @@ class DR_PT_fit(DrapyPanelBase, Panel):
 
 
 class DR_PT_pose(DrapyPanelBase, Panel):
-    """Para o caso em que a pose de descanso do rig já é a A-pose.
+    """For the case where the rig's rest pose is already the A-pose.
 
-    Aí não adianta ir para o descanso: é lá que o corpo já está. O caminho é
-    levar o corpo até a roupa, vestir, e gravar o resultado no descanso.
+    Going to rest does not help there: that is where the body already is. The
+    way around it is to bring the body to the garment, dress it, and bake the
+    result into the rest pose.
     """
 
-    bl_label = "Pose (roupa em T-pose)"
+    bl_label = "Pose (garment in T-pose)"
     bl_parent_id = "DR_PT_main"
 
     def draw(self, context):
@@ -119,25 +120,25 @@ class DR_PT_pose(DrapyPanelBase, Panel):
 
         armature = _ops.find_armature(s.body)
         if s.body is None:
-            layout.label(text="Escolha o corpo primeiro", icon="INFO")
+            layout.label(text="Pick the body first", icon="INFO")
             return
         if armature is None:
-            layout.label(text="O corpo não tem esqueleto", icon="ERROR")
+            layout.label(text="The body has no skeleton", icon="ERROR")
             return
 
         box = layout.box()
-        box.label(text="Use se o descanso do rig já é A-pose", icon="INFO")
-        box.label(text="e a roupa veio em T-pose.")
+        box.label(text="Use this if the rig rests in A-pose", icon="INFO")
+        box.label(text="and the garment came in T-pose.")
 
         layout.use_property_split = True
         layout.prop(s, "pose_angle")
         layout.use_property_split = False
 
-        # Mostra ANTES quais ossos serão mexidos: a detecção automática já
-        # pegou uma perna uma vez, e descobrir isso depois do clique é ruim.
+        # Show BEFORE the click which bones will move: automatic detection
+        # grabbed a leg once, and finding that out afterwards is no fun.
         selected = [pb.name for pb in armature.pose.bones if pb.select]
         if selected:
-            layout.label(text="Seleção: " + ", ".join(selected[:3])
+            layout.label(text="Selected: " + ", ".join(selected[:3])
                          + ("…" if len(selected) > 3 else ""),
                          icon="RESTRICT_SELECT_OFF")
         else:
@@ -146,27 +147,27 @@ class DR_PT_pose(DrapyPanelBase, Panel):
             except Exception:
                 found = []
             if found:
-                layout.label(text="Vai mexer: " + ", ".join(b.name for b in found),
+                layout.label(text="Will move: " + ", ".join(b.name for b in found),
                              icon="BONE_DATA")
             else:
                 box = layout.box()
                 if _ops.is_control_rig(armature):
-                    box.label(text="Rig de controle", icon="ERROR")
-                    box.label(text="Pose os braços com os")
-                    box.label(text="controladores do rig,")
-                    box.label(text="depois clique em Vestir.")
+                    box.label(text="Control rig", icon="ERROR")
+                    box.label(text="Pose the arms with the rig's")
+                    box.label(text="own controllers, then click")
+                    box.label(text="Dress.")
                 else:
-                    box.label(text="Não achei os braços", icon="ERROR")
-                    box.label(text="Selecione-os no modo de pose")
+                    box.label(text="No arms found", icon="ERROR")
+                    box.label(text="Select them in pose mode")
 
         row = layout.row(align=True)
         row.operator("drapy.pose_arms", icon="ARMATURE_DATA",
-                     text="Posar braços")
+                     text="Pose arms")
         row.operator("drapy.clear_temp_pose", icon="LOOP_BACK",
-                     text="Desfazer")
+                     text="Undo")
 
         if s.temp_pose:
-            layout.label(text="Pose anterior guardada", icon="CHECKMARK")
+            layout.label(text="Previous pose stored", icon="CHECKMARK")
 
         posed = _ops.is_posed(armature)
         row = layout.row()
@@ -175,15 +176,15 @@ class DR_PT_pose(DrapyPanelBase, Panel):
         row.operator("drapy.dress", icon="MOD_CLOTH")
 
         if not posed:
-            layout.label(text="Pose os braços antes de vestir", icon="DOT")
+            layout.label(text="Pose the arms before dressing", icon="DOT")
 
         layout.separator()
         layout.operator("drapy.bake_rest_shape", icon="FILE_TICK",
-                        text="Só gravar no descanso")
+                        text="Bake to rest only")
 
 
 class DR_PT_rigidity(DrapyPanelBase, Panel):
-    bl_label = "Rigidez"
+    bl_label = "Rigidity"
     bl_parent_id = "DR_PT_main"
 
     def draw_header(self, context):
@@ -197,7 +198,7 @@ class DR_PT_rigidity(DrapyPanelBase, Panel):
         garment = s.garment
 
         if garment is None:
-            layout.label(text="Escolha a roupa primeiro", icon="INFO")
+            layout.label(text="Pick the garment first", icon="INFO")
             return
 
         from . import ops as _ops
@@ -206,46 +207,46 @@ class DR_PT_rigidity(DrapyPanelBase, Panel):
         mode = garment.mode if context.view_layer.objects.active is garment else None
 
         box = layout.box()
-        box.label(text="Marque o que não pode deformar", icon="INFO")
-        box.label(text="(fivelas, placas, botões, bolsos)")
+        box.label(text="Mark what must not deform", icon="INFO")
+        box.label(text="(buckles, plates, buttons, pockets)")
 
-        # --- modo de edição: selecionar e marcar ---
+        # --- edit mode: select and assign ---
         if mode == "EDIT":
-            box.label(text="Passe o cursor e aperte L", icon="RESTRICT_SELECT_OFF")
+            box.label(text="Hover the cursor and press L", icon="RESTRICT_SELECT_OFF")
             row = box.row(align=True)
             op = row.operator("drapy.assign_selection",
-                              icon="CHECKMARK", text="Marcar seleção")
+                              icon="CHECKMARK", text="Assign selection")
             op.clear, op.group = False, RIGIDITY_GROUP
-            op = row.operator("drapy.assign_selection", icon="X", text="Desmarcar")
+            op = row.operator("drapy.assign_selection", icon="X", text="Unassign")
             op.clear, op.group = True, RIGIDITY_GROUP
             box.operator("drapy.set_mode", icon="OBJECT_DATA",
-                         text="Sair do modo de edição").mode = "OBJECT"
+                         text="Leave edit mode").mode = "OBJECT"
 
-        # --- pintura: sempre com saída visível ---
+        # --- painting: always with a visible way out ---
         elif mode == "WEIGHT_PAINT":
             row = box.row()
             row.alert = True
             row.scale_y = 1.3
             row.operator("drapy.set_mode", icon="OBJECT_DATA",
-                         text="Sair da pintura").mode = "OBJECT"
+                         text="Leave paint mode").mode = "OBJECT"
             box.operator("drapy.set_mode", icon="EDITMODE_HLT",
-                         text="Ir para seleção (L)").mode = "EDIT"
+                         text="Go to select (L)").mode = "EDIT"
 
         else:
             row = box.row(align=True)
             row.operator("drapy.set_mode", icon="EDITMODE_HLT",
-                         text="Selecionar (L)").mode = "EDIT"
-            op = row.operator("drapy.make_group", icon="BRUSH_DATA", text="Pintar")
+                         text="Select (L)").mode = "EDIT"
+            op = row.operator("drapy.make_group", icon="BRUSH_DATA", text="Paint")
             op.group = RIGIDITY_GROUP
 
         if has_group:
-            layout.label(text=f"Grupo: {RIGIDITY_GROUP}", icon="GROUP_VERTEX")
+            layout.label(text=f"Group: {RIGIDITY_GROUP}", icon="GROUP_VERTEX")
             row = layout.row()
             row.alert = True
             row.operator("drapy.clear_rigidity", icon="TRASH",
-                         text="Zerar toda a pintura").group = RIGIDITY_GROUP
+                         text="Clear all painting").group = RIGIDITY_GROUP
         else:
-            layout.label(text="Nenhuma região rígida marcada", icon="DOT")
+            layout.label(text="No rigid region marked", icon="DOT")
 
         layout.use_property_split = True
         col = layout.column()
@@ -254,7 +255,7 @@ class DR_PT_rigidity(DrapyPanelBase, Panel):
 
 
 class DR_PT_bust(DrapyPanelBase, Panel):
-    bl_label = "Busto"
+    bl_label = "Bust"
     bl_parent_id = "DR_PT_main"
     bl_options = {"DEFAULT_CLOSED"}
 
@@ -268,53 +269,53 @@ class DR_PT_bust(DrapyPanelBase, Panel):
 
         garment, body = s.garment, s.body
         if garment is None or body is None:
-            layout.label(text="Escolha corpo e roupa primeiro", icon="INFO")
+            layout.label(text="Pick body and garment first", icon="INFO")
             return
 
         from . import ops as _ops
 
         box = layout.box()
-        box.label(text="Ponha um Empty no bico da taça", icon="INFO")
-        box.label(text="da ROUPA, encostado no tecido")
+        box.label(text="Put an Empty at the tip of the cup", icon="INFO")
+        box.label(text="on the GARMENT, against the fabric")
 
         col = layout.column()
         col.use_property_split = True
-        col.prop(s, "bust_marker", text="Marcador")
+        col.prop(s, "bust_marker", text="Marker")
         col.prop(s, "bust_mirror")
         sub = col.column()
         sub.active = not s.bust_mirror
-        sub.prop(s, "bust_marker_r", text="Outro lado")
+        sub.prop(s, "bust_marker_r", text="Other side")
         col.prop(s, "bust_radius")
 
         if s.bust_marker is None:
-            layout.label(text="Sem marcador: o busto não é puxado", icon="DOT")
+            layout.label(text="No marker: the bust is not pulled", icon="DOT")
 
-        # --- o que foi achado no corpo ---
+        # --- what was found on the body ---
         found = _ops.body_bust_groups(body)
         if found:
-            nome = found[0] if len(found) == 1 else f"{found[0]} (+{len(found) - 1})"
-            layout.label(text=f"Peito no corpo: {nome}", icon="CHECKMARK")
+            name = found[0] if len(found) == 1 else f"{found[0]} (+{len(found) - 1})"
+            layout.label(text=f"Breast on the body: {name}", icon="CHECKMARK")
         elif s.bust_body_marker is not None:
-            layout.label(text="Peito no corpo: pelo marcador", icon="CHECKMARK")
+            layout.label(text="Breast on the body: from the marker", icon="CHECKMARK")
         else:
             cx = layout.box()
             cx.alert = True
-            cx.label(text="Sem osso de peito no rig", icon="ERROR")
-            cx.label(text="Ponha um Empty no peito do CORPO")
+            cx.label(text="No breast bone in the rig", icon="ERROR")
+            cx.label(text="Put an Empty on the BODY's breast")
             cx.prop(s, "bust_body_marker", text="")
 
         if found and s.bust_body_marker is not None:
-            layout.prop(s, "bust_body_marker", text="No corpo")
+            layout.prop(s, "bust_body_marker", text="On the body")
 
         if s.bust_marker is not None:
-            layout.operator("drapy.bust_report", icon="VIEWZOOM", text="Conferir")
+            layout.operator("drapy.bust_report", icon="VIEWZOOM", text="Check")
 
         layout.use_property_split = True
         layout.prop(s, "bust_offset")
 
 
 class DR_PT_relax(DrapyPanelBase, Panel):
-    bl_label = "Relaxação"
+    bl_label = "Relaxation"
     bl_parent_id = "DR_PT_main"
     bl_options = {"DEFAULT_CLOSED"}
 
@@ -329,10 +330,11 @@ class DR_PT_relax(DrapyPanelBase, Panel):
         col.prop(s, "bend_stiffness")
         col.prop(s, "limit_fold")
 
-        # A banda é a alavanca de cobertura de relevo e vive longe da mola, de
-        # propósito: confundir as duas foi o que custou medição no busto.
+        # The band is the bulge coverage lever and it lives away from the
+        # spring on purpose: confusing the two is what cost a measurement on
+        # the bust.
         box = layout.box()
-        box.label(text="Banda livre de comprimento")
+        box.label(text="Free edge length band")
         col = box.column()
         col.prop(s, "stretch_min")
         col.prop(s, "stretch_max")
@@ -340,7 +342,7 @@ class DR_PT_relax(DrapyPanelBase, Panel):
 
 
 class DR_PT_depen(DrapyPanelBase, Panel):
-    bl_label = "Despenetração"
+    bl_label = "Depenetration"
     bl_parent_id = "DR_PT_main"
     bl_options = {"DEFAULT_CLOSED"}
 
@@ -363,7 +365,7 @@ class DR_PT_depen(DrapyPanelBase, Panel):
 
 
 class DR_PT_brush(DrapyPanelBase, Panel):
-    bl_label = "Pincel"
+    bl_label = "Brush"
     bl_parent_id = "DR_PT_main"
     bl_options = {"DEFAULT_CLOSED"}
 
@@ -379,8 +381,8 @@ class DR_PT_brush(DrapyPanelBase, Panel):
         row.operator("drapy.brush", icon="BRUSH_DATA")
 
         col = layout.column()
-        col.label(text="Arraste o pano com o mouse.")
-        col.label(text="Roda: raio. Esc: sair.")
+        col.label(text="Drag the cloth with the mouse.")
+        col.label(text="Wheel: radius. Esc: leave.")
 
         layout.use_property_split = True
         col = layout.column()
@@ -390,7 +392,7 @@ class DR_PT_brush(DrapyPanelBase, Panel):
 
 
 class DR_PT_weights(DrapyPanelBase, Panel):
-    bl_label = "Pesos"
+    bl_label = "Weights"
     bl_parent_id = "DR_PT_main"
 
     def draw(self, context):
@@ -403,7 +405,7 @@ class DR_PT_weights(DrapyPanelBase, Panel):
         row.operator("drapy.transfer_weights", icon="MOD_ARMATURE")
 
         if s.body is not None and not s.body.vertex_groups:
-            layout.label(text="O corpo não tem pesos", icon="ERROR")
+            layout.label(text="The body has no weights", icon="ERROR")
 
         layout.use_property_split = True
         col = layout.column()

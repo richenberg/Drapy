@@ -332,7 +332,7 @@ def body_bust_mask(body, mesh, threshold: float = 0.05) -> np.ndarray:
 
 #: Devolvido como nota quando há marcador na roupa mas o addon não achou o
 #: peito no corpo. O operador transforma isso num aviso, não num resumo.
-BUST_NO_BODY = "sem busto no corpo"
+BUST_NO_BODY = "no bust on the body"
 
 
 def bust_marker_points(settings, body_pos) -> np.ndarray:
@@ -536,21 +536,21 @@ def _release(owner):
 
 def _validate(settings) -> str | None:
     if settings.body is None:
-        return "Escolha a malha do corpo."
+        return "Pick the body mesh."
     if settings.garment is None:
-        return "Escolha a malha da roupa."
+        return "Pick the garment mesh."
     if settings.body is settings.garment:
-        return "Corpo e roupa não podem ser o mesmo objeto."
+        return "Body and garment cannot be the same object."
     if settings.body.type != "MESH" or settings.garment.type != "MESH":
-        return "Corpo e roupa precisam ser malhas."
+        return "Body and garment have to be meshes."
     if len(settings.garment.data.vertices) == 0:
-        return "A roupa não tem vértices."
+        return "The garment has no vertices."
     if len(settings.body.data.vertices) == 0:
-        return "O corpo não tem vértices."
+        return "The body has no vertices."
     # Em modo de edição o bmesh segura os dados: gravar em `mesh.vertices`
     # não teria efeito e o resultado seria descartado em silêncio.
     if settings.garment.mode != "OBJECT":
-        return "Saia do modo de edição/pintura antes de ajustar."
+        return "Leave edit or paint mode before fitting."
     return None
 
 
@@ -559,9 +559,10 @@ def _validate(settings) -> str | None:
 
 class DR_OT_fit(Operator):
     bl_idname = "drapy.fit"
-    bl_label = "Ajustar ao corpo"
+    bl_label = "Fit to body"
     bl_description = (
-        "Molda a roupa ao corpo: projeção, rigidez, relaxação e despenetração"
+        "Shapes the garment onto the body: projection, rigidity, relaxation "
+        "and depenetration"
     )
     bl_options = {"REGISTER", "UNDO"}
 
@@ -655,20 +656,20 @@ class DR_OT_fit(Operator):
 
         elapsed = time.perf_counter() - start
         msg = (
-            f"Ajustado em {elapsed:.1f}s — {report.projected} vértice(s) corrigido(s), "
-            f"{report.rigid_groups} grupo(s) rígido(s), "
-            f"{report.depenetrated} despenetrado(s)"
+            f"Fitted in {elapsed:.1f}s: {report.projected} vertex(es) corrected, "
+            f"{report.rigid_groups} rigid cluster(s), "
+            f"{report.depenetrated} depenetrated"
             + (f", {bust_note}" if bust_note and bust_note != BUST_NO_BODY else "")
-            + (" — na pose de descanso" if rested else "")
+            + (", in the rest pose" if rested else "")
         )
         self.report({"INFO"}, msg)
         if bust_note == BUST_NO_BODY:
             self.report(
                 {"WARNING"},
-                "Você pôs o marcador na roupa, mas não achei o peito no corpo: "
-                "o rig não tem osso de peito. Ponha um Empty no bico do peito "
-                "do corpo e escolha em Marcador no corpo. O busto não foi "
-                "puxado.",
+                "You placed the marker on the garment, but I could not find "
+                "the breast on the body: the rig has no breast bone. Put an "
+                "Empty at the tip of the body's breast and pick it under "
+                "Marker on the body. The bust was not pulled.",
             )
         for note in report.notes:
             self.report({"WARNING"}, note)
@@ -680,10 +681,10 @@ class DR_OT_fit(Operator):
 
 class DR_OT_transfer_weights(Operator):
     bl_idname = "drapy.transfer_weights"
-    bl_label = "Transferir pesos"
+    bl_label = "Transfer weights"
     bl_description = (
-        "A roupa herda o esqueleto e os pesos do corpo, "
-        "suavizando só onde a transferência é duvidosa"
+        "The garment inherits the body's skeleton and weights, smoothing "
+        "only where the transfer is in doubt"
     )
     bl_options = {"REGISTER", "UNDO"}
 
@@ -703,7 +704,7 @@ class DR_OT_transfer_weights(Operator):
         body, garment = s.body, s.garment
         group_names = [vg.name for vg in body.vertex_groups]
         if not group_names:
-            self.report({"ERROR"}, "O corpo não tem grupos de vértices (pesos) para transferir.")
+            self.report({"ERROR"}, "The body has no vertex groups (weights) to transfer.")
             return {"CANCELLED"}
 
         start = time.perf_counter()
@@ -722,8 +723,8 @@ class DR_OT_transfer_weights(Operator):
                 if len(base_mesh.vertices) != len(body_mesh.vertices):
                     self.report(
                         {"WARNING"},
-                        "O corpo avaliado tem topologia diferente da base; "
-                        "usando a malha base para os pesos.",
+                        "The evaluated body has different topology from the "
+                        "base mesh; using the base mesh for the weights.",
                     )
                     _release(owner)
                     owner = None
@@ -788,7 +789,7 @@ class DR_OT_transfer_weights(Operator):
         # --- modificador Armature ---
         if s.add_armature:
             if armature is None:
-                self.report({"WARNING"}, "Não achei o esqueleto do corpo; modificador não criado.")
+                self.report({"WARNING"}, "No skeleton found on the body; modifier not created.")
             else:
                 mod = next((m for m in garment.modifiers if m.type == "ARMATURE"), None)
                 if mod is None:
@@ -797,11 +798,11 @@ class DR_OT_transfer_weights(Operator):
 
         elapsed = time.perf_counter() - start
         msg = (
-            f"Pesos transferidos em {elapsed:.1f}s — {len(group_names)} grupos, "
-            f"{assigned} atribuições"
+            f"Weights transferred in {elapsed:.1f}s: {len(group_names)} groups, "
+            f"{assigned} assignments"
         )
         if rested:
-            msg += " — na pose de descanso; a roupa agora segue o esqueleto"
+            msg += ", in the rest pose. The garment now follows the skeleton"
         self.report({"INFO"}, msg)
         return {"FINISHED"}
 
@@ -832,8 +833,8 @@ def _ensure_group(obj, name):
 
 class DR_OT_make_group(Operator):
     bl_idname = "drapy.make_group"
-    bl_label = "Pintar rigidez"
-    bl_description = "Cria o grupo de vértices e entra no modo de pintura de pesos"
+    bl_label = "Paint rigidity"
+    bl_description = "Creates the vertex group and enters weight paint mode"
     bl_options = {"REGISTER", "UNDO"}
 
     group: bpy.props.StringProperty(default=RIGIDITY_GROUP)  # type: ignore[valid-type]
@@ -841,7 +842,7 @@ class DR_OT_make_group(Operator):
     def execute(self, context):
         garment = context.scene.drapy.garment
         if garment is None:
-            self.report({"ERROR"}, "Escolha a roupa primeiro.")
+            self.report({"ERROR"}, "Pick the garment first.")
             return {"CANCELLED"}
 
         _activate(context, garment)
@@ -850,18 +851,18 @@ class DR_OT_make_group(Operator):
         try:
             bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
         except RuntimeError as e:
-            self.report({"ERROR"}, f"Não consegui entrar na pintura: {e}")
+            self.report({"ERROR"}, f"Could not enter paint mode: {e}")
             return {"CANCELLED"}
 
-        self.report({"INFO"}, f"Pintando '{self.group}'. Use o painel para sair.")
+        self.report({"INFO"}, f"Painting '{self.group}'. Use the panel to leave.")
         return {"FINISHED"}
 
 
 class DR_OT_set_mode(Operator):
-    """Troca de modo sem obrigar o usuário a caçar o seletor da viewport."""
+    """Switches mode without making the user hunt for the viewport selector."""
 
     bl_idname = "drapy.set_mode"
-    bl_label = "Mudar de modo"
+    bl_label = "Switch mode"
     bl_options = {"REGISTER"}
 
     mode: bpy.props.StringProperty(default="OBJECT")  # type: ignore[valid-type]
@@ -869,15 +870,15 @@ class DR_OT_set_mode(Operator):
     @classmethod
     def description(cls, context, props):
         return {
-            "OBJECT": "Volta para o modo objeto",
-            "EDIT": "Entra no modo de edição para selecionar partes (L seleciona a peça inteira sob o cursor)",
-            "WEIGHT_PAINT": "Volta para a pintura de pesos",
-        }.get(props.mode, "Muda o modo")
+            "OBJECT": "Back to object mode",
+            "EDIT": "Enter edit mode to select parts (L selects the whole piece under the cursor)",
+            "WEIGHT_PAINT": "Back to weight painting",
+        }.get(props.mode, "Switch mode")
 
     def execute(self, context):
         garment = context.scene.drapy.garment
         if garment is None:
-            self.report({"ERROR"}, "Escolha a roupa primeiro.")
+            self.report({"ERROR"}, "Pick the garment first.")
             return {"CANCELLED"}
 
         if context.view_layer.objects.active is not garment:
@@ -892,15 +893,15 @@ class DR_OT_set_mode(Operator):
 
 
 class DR_OT_assign_selection(Operator):
-    """Marca a seleção do modo de edição como rígida.
+    """Marks the edit mode selection as rigid.
 
-    É o caminho prático para peças duras: no modo de edição, com o cursor
-    sobre um botão ou bolso, **L** seleciona a ilha inteira; depois é só
-    marcar. Bem mais rápido e exato do que pintar à mão.
+    This is the practical route for hard parts: in edit mode, with the cursor
+    over a button or a pocket, **L** selects the whole island, and then you
+    assign it. Much faster and more exact than painting by hand.
     """
 
     bl_idname = "drapy.assign_selection"
-    bl_label = "Marcar seleção"
+    bl_label = "Assign selection"
     bl_options = {"REGISTER", "UNDO"}
 
     clear: bpy.props.BoolProperty(default=False)  # type: ignore[valid-type]
@@ -909,11 +910,11 @@ class DR_OT_assign_selection(Operator):
     @classmethod
     def description(cls, context, props):
         if props.clear:
-            return "Remove a rigidez dos vértices selecionados"
+            return "Removes rigidity from the selected vertices"
         return (
-            "Marca os vértices selecionados como rígidos. "
-            "Dica: no modo de edição, passe o cursor sobre um botão ou bolso "
-            "e aperte L para selecionar a peça inteira"
+            "Marks the selected vertices as rigid. "
+            "Tip: in edit mode, hover the cursor over a button or a pocket "
+            "and press L to select the whole piece"
         )
 
     @classmethod
@@ -926,43 +927,44 @@ class DR_OT_assign_selection(Operator):
         obj = context.object
 
         if garment is not None and obj is not garment:
-            self.report({"ERROR"}, "O objeto em edição não é a roupa escolhida.")
+            self.report({"ERROR"}, "The object being edited is not the chosen garment.")
             return {"CANCELLED"}
 
         target = garment or obj
         _ensure_group(target, self.group)
-        what = "Rigidez"
+        what = "Rigidity"
 
-        # `vertex_group_assign` opera sobre a seleção do modo de edição, e
-        # sobre o grupo ativo — que `_ensure_group` acabou de deixar ativo.
+        # `vertex_group_assign` works on the edit mode selection and on the
+        # active group, which `_ensure_group` has just made active.
         if self.clear:
             bpy.ops.object.vertex_group_remove_from()
-            self.report({"INFO"}, f"{what}: seleção removida.")
+            self.report({"INFO"}, f"{what}: selection removed.")
         else:
             context.scene.tool_settings.vertex_group_weight = 1.0
             bpy.ops.object.vertex_group_assign()
-            self.report({"INFO"}, f"{what}: seleção marcada.")
+            self.report({"INFO"}, f"{what}: selection assigned.")
         return {"FINISHED"}
 
 
 class DR_OT_clear_rigidity(Operator):
-    """Zera a pintura de um grupo, sem apagar o grupo.
+    """Zeroes a group's painting without deleting the group.
 
-    Duas armadilhas da pintura de pesos, as duas vistas em uso real:
+    Two weight painting traps, both seen in real use:
 
-    * **Remover o grupo deixa o pincel sem alvo.** A versão anterior fazia
-      `vertex_groups.remove()`; o usuário continuava no modo de pintura, mas
-      sem grupo ativo nenhum, e a pincelada seguinte não tinha onde cair.
-    * **O modo de pintura tem pilha de desfazer própria.** Ela guarda os
-      pesos de quando o modo foi aberto e **não enxerga** o que um script
-      mexeu nos grupos. Apagar por script e pintar em seguida restaurava
-      aquele estado: a pintura apagada reaparecia. Sair para o modo objeto e
-      voltar reconstrói esse cache a partir da malha de verdade.
+    * **Removing the group leaves the brush with no target.** The earlier
+      version called `vertex_groups.remove()`; the user was still in paint
+      mode, with no active group at all, and the next stroke had nowhere to
+      land.
+    * **Paint mode has an undo stack of its own.** It holds the weights as
+      they were when the mode was entered and it **cannot see** what a script
+      did to the groups. Clearing by script and then painting restored that
+      state, so the cleared painting came back. Stepping out to object mode
+      and back rebuilds that cache from the real mesh.
     """
 
     bl_idname = "drapy.clear_rigidity"
-    bl_label = "Limpar pintura"
-    bl_description = "Zera toda a pintura deste grupo na roupa, mantendo o grupo"
+    bl_label = "Clear painting"
+    bl_description = "Zeroes all painting of this group on the garment, keeping the group"
     bl_options = {"REGISTER", "UNDO"}
 
     group: bpy.props.StringProperty(default=RIGIDITY_GROUP)  # type: ignore[valid-type]
@@ -970,12 +972,12 @@ class DR_OT_clear_rigidity(Operator):
     def execute(self, context):
         garment = context.scene.drapy.garment
         if garment is None:
-            self.report({"ERROR"}, "Escolha a roupa primeiro.")
+            self.report({"ERROR"}, "Pick the garment first.")
             return {"CANCELLED"}
 
         vg = _find_group(garment, self.group)
         if vg is None:
-            self.report({"INFO"}, f"Não havia o grupo '{self.group}'.")
+            self.report({"INFO"}, f"There was no '{self.group}' group.")
             return {"CANCELLED"}
 
         name = vg.name
@@ -991,23 +993,23 @@ class DR_OT_clear_rigidity(Operator):
             if active and previous != "OBJECT":
                 bpy.ops.object.mode_set(mode=previous)
 
-        self.report({"INFO"}, f"'{name}' zerado — pode pintar do zero.")
+        self.report({"INFO"}, f"'{name}' cleared. You can paint from scratch.")
         return {"FINISHED"}
 
 
 class DR_OT_bust_report(Operator):
-    """Diz o que o addon enxerga como busto, antes de ajustar.
+    """Says what the addon sees as the bust, before fitting anything.
 
-    Descobrir depois do clique que a região do corpo não foi achada é o tipo
-    de surpresa que custa caro: o ajuste roda, parece certo, e só na pose o
-    peito atravessa.
+    Finding out after the click that the body region was never found is an
+    expensive kind of surprise: the fit runs, it looks right, and the breast
+    only comes through once the character is posed.
     """
 
     bl_idname = "drapy.bust_report"
-    bl_label = "Conferir busto"
+    bl_label = "Check bust"
     bl_description = (
-        "Mostra que área da roupa o marcador pegou, onde está o peito do "
-        "corpo e de quanto vai ser o puxão — antes de ajustar"
+        "Shows which area of the garment the marker caught, where the "
+        "body's breast is and how big the pull will be, before fitting"
     )
     bl_options = {"REGISTER"}
 
@@ -1022,8 +1024,8 @@ class DR_OT_bust_report(Operator):
         if s.bust_marker is None:
             self.report(
                 {"ERROR"},
-                "Sem marcador: ponha um Empty no bico da taça da roupa e "
-                "escolha ele em Marcador.",
+                "No marker: put an Empty at the tip of the cup on the "
+                "garment and pick it under Marker.",
             )
             return {"CANCELLED"}
 
@@ -1033,14 +1035,14 @@ class DR_OT_bust_report(Operator):
         try:
             centers = bust_marker_points(s, body_pos)
 
-            # O marcador está mesmo encostado no tecido? Posto no ar, a conta
-            # do puxão sai errada e a taça passa do peito — vale avisar antes
-            # de o usuário clicar em Vestir e achar que o addon é que errou.
+            # Is the marker actually against the fabric? Left in the air,
+            # the pull is computed wrong and the cup overshoots the breast.
+            # Worth saying before the user clicks Dress and blames the addon.
             gm = meshdata.matrix_to_np(s.garment.matrix_world)
             gpos = meshdata.transform_points(
                 meshdata.read_vertices(s.garment.data), gm
             )
-            solto = float(np.min(np.linalg.norm(gpos - centers[0], axis=1)))
+            gap = float(np.min(np.linalg.norm(gpos - centers[0], axis=1)))
 
             mask = markers.region_weights(gpos, centers, s.bust_radius)
             n_garment = int((mask > 0.5).sum())
@@ -1051,60 +1053,60 @@ class DR_OT_bust_report(Operator):
             if not names and len(manual) == 0:
                 self.report(
                     {"ERROR"},
-                    "Não achei o peito no corpo: o rig não tem osso de peito. "
-                    "Ponha um Empty no bico do peito do CORPO e escolha ele em "
-                    "Marcador no corpo.",
+                    "No breast found on the body: the rig has no breast "
+                    "bone. Put an Empty at the tip of the BODY's breast and "
+                    "pick it under Marker on the body.",
                 )
                 return {"CANCELLED"}
 
             if len(manual) > 0:
-                origem = "marcador no corpo"
+                source = "marker on the body"
                 picked = np.zeros(len(body_pos), dtype=bool)
                 for p in manual:
                     picked |= np.linalg.norm(body_pos - p, axis=1) < s.bust_radius
                 body_mask = picked
             else:
-                origem = "ossos de peito"
+                source = "breast bones"
                 body_mask = body_bust_mask(s.body, body_mesh)
 
             if not body_mask.any():
-                self.report({"ERROR"}, f"O peito do corpo ({origem}) saiu vazio.")
+                self.report({"ERROR"}, f"The body's breast ({source}) came out empty.")
                 return {"CANCELLED"}
 
             axis_xy = body_pos.mean(axis=0)
             clearance = s.offset + s.bust_offset
-            quedas = []
+            drops = []
             for c in centers:
                 found = markers.bust_delta(
                     body_pos, body_normals, body_mask, axis_xy, c, clearance
                 )
                 if found is not None:
-                    quedas.append(float(np.linalg.norm(found[0])))
+                    drops.append(float(np.linalg.norm(found[0])))
 
-            # O marcador no ar vem primeiro: é a causa mais provável de o
-            # raio não ter pegado nada, e dizer só "suba o Raio" mandaria o
-            # usuário piorar o problema em vez de resolvê-lo.
-            if solto > 0.02:
+            # The marker in the air comes first: it is the likeliest reason
+            # the radius caught nothing, and saying only "raise the Radius"
+            # would send the user to make it worse instead of fixing it.
+            if gap > 0.02:
                 self.report(
                     {"WARNING"},
-                    f"ATENÇÃO: o marcador está a {solto * 100:.1f} cm do tecido "
-                    "mais próximo. Encoste ele na taça — no ar, o puxão passa "
-                    "do peito por essa mesma distância.",
+                    f"WARNING: the marker is {gap * 100:.1f} cm from the "
+                    "nearest fabric. Put it against the cup. Left in the air, "
+                    "the pull overshoots the breast by that same distance.",
                 )
 
             if n_garment == 0:
                 self.report(
                     {"WARNING"},
-                    f"O raio de {s.bust_radius * 100:.0f} cm não pegou nenhum "
-                    "vértice da roupa. Confira se o marcador está na peça certa, "
-                    "ou suba o Raio.",
+                    f"The {s.bust_radius * 100:.0f} cm radius caught no "
+                    "garment vertex. Check that the marker is on the right "
+                    "piece, or raise the Radius.",
                 )
                 return {"FINISHED"}
 
             msg = (
-                f"{len(centers)} marcador(es) · {n_garment} vértices da roupa · "
-                f"peito do corpo: {int(body_mask.sum())} ({origem}) · "
-                f"puxão de {max(quedas) * 100:.1f} cm"
+                f"{len(centers)} marker(s) · {n_garment} garment vertices · "
+                f"body breast: {int(body_mask.sum())} ({source}) · "
+                f"pull of {max(drops) * 100:.1f} cm"
             )
             self.report({"INFO"}, msg)
             return {"FINISHED"}
@@ -1116,25 +1118,25 @@ class DR_OT_bust_report(Operator):
 
 
 class DR_OT_pose_arms(Operator):
-    """Posa temporariamente os braços do corpo na pose da roupa.
+    """Temporarily poses the body's arms into the garment's pose.
 
-    Serve para o caso em que a pose de **descanso** do rig já é a A-pose e a
-    roupa veio em T-pose: não adianta ir para o descanso, porque é lá que o
-    corpo já está. O jeito é levar o corpo até a roupa, ajustar, e depois
-    gravar o resultado de volta no descanso.
+    This is for the case where the rig's **rest** pose is already the A-pose
+    and the garment came in T-pose: going to rest does not help, because that
+    is where the body already is. The way around it is to bring the body to
+    the garment, fit, and bake the result back into the rest pose.
     """
 
     bl_idname = "drapy.pose_arms"
-    bl_label = "Pose temporária dos braços"
+    bl_label = "Temporary arm pose"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def description(cls, context, props):
         return (
-            "Gira os ossos do braço até o ângulo escolhido (0° = T-pose), para "
-            "o corpo encostar na roupa. A pose anterior é guardada e devolvida "
-            "depois de vestir. Selecione ossos no modo de pose para escolher à "
-            "mão quais mexer"
+            "Rotates the arm bones to the chosen angle (0° = T-pose) so the "
+            "body meets the garment. The previous pose is stored and given "
+            "back after dressing. Select bones in pose mode to choose by hand "
+            "which ones move"
         )
 
     @classmethod
@@ -1146,53 +1148,54 @@ class DR_OT_pose_arms(Operator):
         s = context.scene.drapy
         armature = find_armature(s.body)
         if armature is None:
-            self.report({"ERROR"}, "O corpo não tem esqueleto.")
+            self.report({"ERROR"}, "The body has no skeleton.")
             return {"CANCELLED"}
         if armature.data.pose_position == "REST":
             self.report(
                 {"ERROR"},
-                "O esqueleto está em modo Descanso; mude para Pose para poder posar.",
+                "The skeleton is in Rest mode; switch it to Pose to pose it.",
             )
             return {"CANCELLED"}
 
-        # No Blender 5 a seleção vive em `PoseBone.select`, não mais em
-        # `Bone.select`; `PoseBone.select` também existe no 4.x.
+        # In Blender 5 the selection lives on `PoseBone.select` rather than
+        # `Bone.select`; `PoseBone.select` exists in 4.x as well.
         selected = [pb for pb in armature.pose.bones if pb.select]
         if selected:
             bones, ax = selected, lateral_axis(s.body)
-            source = "seleção"
+            source = "selection"
         else:
             bones, ax = detect_arm_bones(armature, s.body)
-            source = "detecção automática"
+            source = "automatic detection"
 
         if not bones:
             if is_control_rig(armature):
                 self.report(
                     {"ERROR"},
-                    f"'{armature.name}' é um rig de controle: os ossos que "
-                    "deformam são dirigidos por constraints e não dá para "
-                    "posá-los direto. Pose os braços com os controladores do "
-                    "próprio rig e depois clique em Vestir.",
+                    f"'{armature.name}' is a control rig: the deforming "
+                    "bones are driven by constraints and cannot be posed "
+                    "directly. Pose the arms with the rig's own controllers "
+                    "and then click Dress.",
                 )
             else:
                 self.report(
                     {"ERROR"},
-                    "Não achei os ossos do braço. Selecione-os no modo de pose "
-                    "e tente de novo.",
+                    "No arm bones found. Select them in pose mode and try "
+                    "again.",
                 )
             return {"CANCELLED"}
 
-        # Um osso com constraint é dirigido por outro: o que escrevermos na
-        # pose dele é sobrescrito, e o usuário vê "não aconteceu nada".
+        # A bone with a constraint is driven by another one: whatever we
+        # write into its pose is overwritten, and the user sees nothing
+        # happen at all.
         driven = [pb.name for pb in bones if len(pb.constraints) > 0]
         if driven:
             self.report(
                 {"WARNING"},
-                f"{', '.join(driven)} tem constraint; a pose pode ser "
-                "sobrescrita pelo controlador.",
+                f"{', '.join(driven)} has a constraint; the pose may be "
+                "overwritten by the controller.",
             )
 
-        # Guarda a pose de antes, para devolvê-la exatamente como estava.
+        # Store the previous pose, to give it back exactly as it was.
         if not s.temp_pose:
             s.temp_pose = pose_snapshot(armature)
             s.temp_pose_armature = armature.name
@@ -1206,7 +1209,8 @@ class DR_OT_pose_arms(Operator):
             if _ancestor_posed(pb) and not warned:
                 self.report(
                     {"WARNING"},
-                    f"'{pb.name}' tem um pai já posado; o alvo pode sair torto.",
+                    f"'{pb.name}' has a parent that is already posed; the "
+                    "target may come out crooked.",
                 )
                 warned = True
 
@@ -1223,9 +1227,9 @@ class DR_OT_pose_arms(Operator):
             target -= up * np.sin(angle)
             target.normalize()
 
-            # A rotação é montada no mundo e convertida para a base do osso:
-            # girar no eixo Y local de um osso que aponta para o lado seria uma
-            # torção ao longo do próprio braço, e nada subiria.
+            # The rotation is built in world space and converted into the
+            # bone's basis: rotating on the local Y of a bone that points
+            # sideways would be a twist along the arm, and nothing would rise.
             rot = d.rotation_difference(target).to_matrix()
             rest = pb.bone.matrix_local.to_3x3()
             pb.rotation_mode = "QUATERNION"
@@ -1237,7 +1241,7 @@ class DR_OT_pose_arms(Operator):
         context.view_layer.update()
         self.report(
             {"INFO"},
-            f"{len(moved)} osso(s) posado(s) a {s.pose_angle:.0f}° "
+            f"{len(moved)} bone(s) posed at {s.pose_angle:.0f}° "
             f"({source}): {', '.join(moved)}",
         )
         return {"FINISHED"}
@@ -1245,10 +1249,10 @@ class DR_OT_pose_arms(Operator):
 
 class DR_OT_clear_temp_pose(Operator):
     bl_idname = "drapy.clear_temp_pose"
-    bl_label = "Desfazer pose temporária"
+    bl_label = "Undo temporary pose"
     bl_description = (
-        "Devolve o esqueleto à pose que ele tinha antes da pose temporária. "
-        "Sem nada guardado, zera a pose (equivale a Alt+R / Alt+G)"
+        "Gives the skeleton back the pose it had before the temporary one. "
+        "With nothing stored, it clears the pose (the same as Alt+R / Alt+G)"
     )
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1260,14 +1264,14 @@ class DR_OT_clear_temp_pose(Operator):
         s = context.scene.drapy
         armature = find_armature(s.body)
         if armature is None:
-            self.report({"ERROR"}, "O corpo não tem esqueleto.")
+            self.report({"ERROR"}, "The body has no skeleton.")
             return {"CANCELLED"}
 
         if s.temp_pose:
             n = pose_restore(armature, s.temp_pose)
             s.temp_pose = ""
             s.temp_pose_armature = ""
-            msg = f"Pose anterior devolvida ({n} osso(s))."
+            msg = f"Previous pose restored ({n} bone(s))."
         else:
             identity = Matrix.Identity(4)
             n = 0
@@ -1275,7 +1279,7 @@ class DR_OT_clear_temp_pose(Operator):
                 if pb.matrix_basis != identity:
                     pb.matrix_basis = identity
                     n += 1
-            msg = f"Pose zerada ({n} osso(s))."
+            msg = f"Pose cleared ({n} bone(s))."
 
         context.view_layer.update()
         self.report({"INFO"}, msg)
@@ -1283,23 +1287,23 @@ class DR_OT_clear_temp_pose(Operator):
 
 
 class DR_OT_bake_rest_shape(Operator):
-    """Grava a roupa já ajustada de volta na pose de descanso.
+    """Bakes the fitted garment back into the rest pose.
 
-    É o passo que falta num quick rig feito à mão: sem ele a malha guardada
-    continua na pose temporária, e a roupa abre os braços de novo assim que o
-    esqueleto volta ao descanso.
+    This is the step a hand made quick rig is missing: without it the stored
+    mesh is still in the temporary pose, and the garment throws its arms out
+    again as soon as the skeleton goes back to rest.
     """
 
     bl_idname = "drapy.bake_rest_shape"
-    bl_label = "Gravar na pose de descanso"
+    bl_label = "Bake to rest pose"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def description(cls, context, props):
         return (
-            "Desfaz na malha a deformação que o esqueleto aplica na pose atual, "
-            "para que a malha guardada seja a da pose de descanso. Exige os "
-            "pesos já transferidos"
+            "Undoes, in the mesh, the deformation the skeleton applies in "
+            "the current pose, so the stored mesh is the rest pose one. "
+            "Requires the weights to be transferred already"
         )
 
     @classmethod
@@ -1312,17 +1316,18 @@ class DR_OT_bake_rest_shape(Operator):
         garment, body = s.garment, s.body
 
         if garment.mode != "OBJECT":
-            self.report({"ERROR"}, "Saia do modo de edição/pintura antes de gravar.")
+            self.report({"ERROR"}, "Leave edit or paint mode before baking.")
             return {"CANCELLED"}
 
         armature = find_armature(garment) or find_armature(body)
         if armature is None:
-            self.report({"ERROR"}, "Não achei o esqueleto; transfira os pesos antes.")
+            self.report({"ERROR"}, "No skeleton found; transfer the weights first.")
             return {"CANCELLED"}
         if armature.data.pose_position == "REST":
             self.report(
                 {"INFO"},
-                "O esqueleto está em Descanso: a malha já é a de descanso, nada a gravar.",
+                "The skeleton is at Rest: the mesh is already the rest one, "
+                "nothing to bake.",
             )
             return {"CANCELLED"}
 
@@ -1332,16 +1337,16 @@ class DR_OT_bake_rest_shape(Operator):
         if not w.any():
             self.report(
                 {"ERROR"},
-                "A roupa não tem pesos dos ossos deste esqueleto. "
-                "Clique em 'Transferir pesos' antes.",
+                "The garment has no weights from this skeleton's bones. "
+                "Click 'Transfer weights' first.",
             )
             return {"CANCELLED"}
 
         if not is_posed(armature):
-            self.report({"INFO"}, "O esqueleto está na pose de descanso; nada a gravar.")
+            self.report({"INFO"}, "The skeleton is in the rest pose; nothing to bake.")
             return {"CANCELLED"}
 
-        # Do espaço do esqueleto para o espaço local da roupa.
+        # From the skeleton's space into the garment's local space.
         a = meshdata.matrix_to_np(armature.matrix_world)
         g = meshdata.matrix_to_np(garment.matrix_world)
         a_inv = np.linalg.inv(a)
@@ -1358,30 +1363,31 @@ class DR_OT_bake_rest_shape(Operator):
         mesh.vertices.foreach_set("co", new_verts.ravel())
         mesh.update()
 
-        msg = f"Gravado na pose de descanso — maior correção {moved*100:.1f} cm"
+        msg = f"Baked to the rest pose: largest correction {moved*100:.1f} cm"
         if skipped:
-            msg += f"; {skipped} vértice(s) sem peso ficaram parados"
+            msg += f"; {skipped} vertex(es) with no weight stayed put"
         self.report({"WARNING"} if skipped else {"INFO"}, msg)
         return {"FINISHED"}
 
 
 class DR_OT_dress(Operator):
-    """Vestir: ajusta, transfere pesos e grava na pose de descanso.
+    """Dress: fit, transfer weights and bake into the rest pose.
 
-    A sequência inteira para o caso roupa em T-pose / rig com descanso em
-    A-pose, sem deixar o usuário errar a ordem — que aqui importa muito.
+    The whole sequence for the T-pose garment on an A-pose resting rig, with
+    no chance of getting the order wrong, and the order matters a lot here.
     """
 
     bl_idname = "drapy.dress"
-    bl_label = "Vestir"
+    bl_label = "Dress"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def description(cls, context, props):
         return (
-            "Faz tudo na ordem certa com o corpo na pose temporária: ajusta ao "
-            "corpo, transfere os pesos, grava a malha na pose de descanso e "
-            "devolve a pose anterior do esqueleto"
+            "Does everything in the right order with the body in the "
+            "temporary pose: fits to the body, transfers the weights, bakes "
+            "the mesh into the rest pose and gives the skeleton its previous "
+            "pose back"
         )
 
     @classmethod
@@ -1393,18 +1399,19 @@ class DR_OT_dress(Operator):
         s = context.scene.drapy
         armature = find_armature(s.body)
         if armature is None:
-            self.report({"ERROR"}, "O corpo não tem esqueleto.")
+            self.report({"ERROR"}, "The body has no skeleton.")
             return {"CANCELLED"}
         if not is_posed(armature):
             self.report(
                 {"ERROR"},
-                "O corpo não está na pose temporária. Use 'Pose temporária dos "
-                "braços' primeiro, ou pose o esqueleto à mão.",
+                "The body is not in the temporary pose. Use 'Temporary arm "
+                "pose' first, or pose the skeleton by hand.",
             )
             return {"CANCELLED"}
 
-        # Aqui o trabalho é na pose atual de propósito: é ela que casa com a
-        # roupa. Ir para o descanso faria exatamente o contrário do pedido.
+        # Here the work happens in the current pose on purpose: that is the
+        # one that matches the garment. Going to rest would do the exact
+        # opposite of what was asked.
         previous = s.use_rest_pose
         s.use_rest_pose = False
         try:
@@ -1413,7 +1420,7 @@ class DR_OT_dress(Operator):
             if bpy.ops.drapy.transfer_weights() != {"FINISHED"}:
                 return {"CANCELLED"}
             if bpy.ops.drapy.bake_rest_shape() != {"FINISHED"}:
-                self.report({"ERROR"}, "A gravação na pose de descanso falhou.")
+                self.report({"ERROR"}, "Baking to the rest pose failed.")
                 return {"CANCELLED"}
         finally:
             s.use_rest_pose = previous
@@ -1423,8 +1430,8 @@ class DR_OT_dress(Operator):
 
         self.report(
             {"INFO"},
-            "Vestida: ajustada na pose temporária, pesos transferidos e malha "
-            "gravada no descanso. O esqueleto voltou à pose anterior.",
+            "Dressed: fitted in the temporary pose, weights transferred and "
+            "mesh baked at rest. The skeleton is back in its previous pose.",
         )
         return {"FINISHED"}
 
@@ -1433,11 +1440,11 @@ class DR_OT_dress(Operator):
 
 
 def _brush_settings(s) -> brush.BrushSettings:
-    """Monta as opções do pincel a partir do painel.
+    """Builds the brush options from the panel.
 
-    O pincel lê os mesmos parâmetros do ajuste automático de propósito: uma
-    pincelada tem de deixar o pano onde o ajuste deixaria, senão a peça fica
-    com duas folgas diferentes e a emenda aparece.
+    The brush reads the same parameters as the automatic fit on purpose: a
+    stroke has to leave the cloth where the fit would leave it, otherwise the
+    piece ends up with two different clearances and the seam shows.
     """
     return brush.BrushSettings(
         radius=s.brush_radius,
@@ -1461,15 +1468,15 @@ def _brush_settings(s) -> brush.BrushSettings:
 
 
 def _draw_brush_cursor(op):
-    """Círculo do raio do pincel, desenhado em pixels na região.
+    """The brush radius circle, drawn in pixels over the region.
 
-    Em pixels, e não em 3D, porque o círculo só serve para dizer o que a
-    próxima pincelada vai pegar: ele não precisa acompanhar a superfície, e
-    acompanhando ficaria escondido dentro do corpo metade do tempo.
+    In pixels and not in 3D, because the circle is only there to say what the
+    next stroke will catch: it does not need to follow the surface, and
+    following it would hide it inside the body half the time.
 
-    O contexto vem de `bpy.context` e não de um capturado no `invoke`: o
-    desenho roda uma vez por região de viewport, e é só comparando a área
-    desenhada com a do pincel que o círculo deixa de aparecer nas outras.
+    The context comes from `bpy.context` rather than one captured in `invoke`:
+    the draw runs once per viewport region, and comparing the drawn area with
+    the brush's own is what keeps the circle out of the other ones.
     """
     context = bpy.context
     region = context.region
@@ -1505,14 +1512,14 @@ def _draw_brush_cursor(op):
 
 
 class DR_OT_brush(Operator):
-    """Puxa o pano com o mouse, resolvendo só o pedaço pincelado."""
+    """Pulls the cloth with the mouse, solving only the brushed patch."""
 
     bl_idname = "drapy.brush"
-    bl_label = "Pincel de puxar"
+    bl_label = "Pull brush"
     bl_description = (
-        "Arrasta um pedaço da roupa com o mouse. O solver roda só na área do "
-        "pincel: o resto da peça não se mexe. Roda o mouse para mudar o raio, "
-        "Esc ou botão direito para sair"
+        "Drags a piece of the garment with the mouse. The solver runs only "
+        "inside the brush: the rest of the piece does not move. Mouse wheel "
+        "changes the radius, Esc or right click leaves"
     )
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1530,12 +1537,12 @@ class DR_OT_brush(Operator):
     # ------------------------------------------------------------- estado
 
     def radius_px(self, context, center):
-        """Raio do pincel em pixels, medido no ponto onde ele está."""
+        """The brush radius in pixels, measured where the brush actually is."""
         region = context.region
         rv3d = context.region_data
         if center is None:
-            # Sem ponto de apoio, mede no que estiver sob o cursor, na
-            # profundidade do pivô da vista.
+            # With nothing grabbed, measure at whatever is under the cursor,
+            # at the depth of the view pivot.
             center = view3d_utils.region_2d_to_location_3d(
                 region, rv3d, self.mouse, rv3d.view_location
             )
@@ -1550,7 +1557,7 @@ class DR_OT_brush(Operator):
         return (b - a).length
 
     def ray(self, context):
-        """Origem e direção do raio do cursor, em espaço de mundo."""
+        """Origin and direction of the cursor ray, in world space."""
         region = context.region
         rv3d = context.region_data
         origin = view3d_utils.region_2d_to_origin_3d(region, rv3d, self.mouse)
@@ -1558,17 +1565,17 @@ class DR_OT_brush(Operator):
         return origin, direction
 
     def pick(self, context):
-        """Ponto da roupa sob o cursor, ou `None` se o cursor está no vazio."""
+        """The point of the garment under the cursor, or `None` over nothing."""
         origin, direction = self.ray(context)
         hit = self.garment_bvh.ray_cast(origin, direction)
         return None if hit[0] is None else np.array(hit[0], dtype=np.float64)
 
     def plane_point(self, context):
-        """Onde o cursor está, na profundidade do ponto que ele agarrou.
+        """Where the cursor is, at the depth of the point it grabbed.
 
-        O arrasto acontece no plano da câmera que passa pelo ponto agarrado.
-        É o que o usuário espera de um arrasto 2D e é o que evita que a peça
-        salte para longe quando o cursor sai de cima da malha.
+        The drag happens on the camera plane through the grabbed point. That
+        is what a 2D drag is expected to do, and it is what keeps the piece
+        from leaping away when the cursor slides off the mesh.
         """
         return np.array(
             view3d_utils.region_2d_to_location_3d(
@@ -1623,8 +1630,8 @@ class DR_OT_brush(Operator):
         )
         context.window_manager.modal_handler_add(self)
         context.workspace.status_text_set(
-            "Arraste para puxar o pano · roda do mouse: raio · "
-            "Esc: sair · Ctrl+Z depois de sair: desfazer"
+            "Drag to pull the cloth · mouse wheel: radius · "
+            "Esc: leave · Ctrl+Z afterwards: undo"
         )
         context.area.tag_redraw()
         return {"RUNNING_MODAL"}
@@ -1641,7 +1648,8 @@ class DR_OT_brush(Operator):
             self.mouse = (event.mouse_region_x, event.mouse_region_y)
             grabbed = self.pick(context)
             if grabbed is None:
-                # Clicar no vazio não é um erro: é como se gira a vista.
+                # Clicking on nothing is not an error: that is how the view
+                # gets rotated.
                 return {"PASS_THROUGH"}
             self.pivot = grabbed
             self.dragging = True
@@ -1664,8 +1672,8 @@ class DR_OT_brush(Operator):
         if event.type in {"RIGHTMOUSE", "ESC"} and event.value == "PRESS":
             return self.finish(context)
 
-        # Girar e dar zoom continuam valendo: ajustar de um ângulo só não
-        # serve para nada numa peça fechada.
+        # Orbit and zoom keep working: fitting from a single angle is no use
+        # on a closed garment.
         if event.type in {"MIDDLEMOUSE", "TRACKPADPAN", "TRACKPADZOOM"}:
             return {"PASS_THROUGH"}
         if event.type in {"WHEELUPMOUSE", "WHEELDOWNMOUSE"}:
@@ -1676,7 +1684,7 @@ class DR_OT_brush(Operator):
     # ------------------------------------------------------------ trabalho
 
     def pull(self, context):
-        """Uma pincelada: o que o mouse andou desde o último evento."""
+        """One stroke: how far the mouse travelled since the last event."""
         target = self.plane_point(context)
         delta = target - self.pivot
         if float(np.linalg.norm(delta)) < 1e-6:
@@ -1686,15 +1694,16 @@ class DR_OT_brush(Operator):
             self.pos, self.rest, self.tris, self.edges, self.topo, self.bvh,
             self.pivot, delta, self.settings,
         )
-        # O pivô segue o mouse, não o pano: o pano fica para trás do cursor
-        # por causa do solver, e seguir o pano faria o arrasto arrastar-se.
+        # The pivot follows the mouse, not the cloth: the cloth lags behind
+        # the cursor because of the solver, and following the cloth would make
+        # the stroke crawl to a halt.
         self.pivot = target
         self.strokes += 1
         if moved:
             self.write_garment()
 
     def release(self, context):
-        """Solta o botão: deixa o pedaço assentar antes de parar."""
+        """Button released: let the patch settle before stopping."""
         self.dragging = False
         self.pos, _ = brush.settle(
             self.pos, self.rest, self.tris, self.edges, self.topo, self.bvh,
@@ -1704,9 +1713,9 @@ class DR_OT_brush(Operator):
             iterations=context.scene.drapy.brush_settle,
         )
         self.write_garment()
-        # A malha mudou de forma: o BVH da roupa que escolhe o ponto agarrado
-        # tem de acompanhar, senão a próxima pincelada mira onde o pano
-        # estava.
+        # The mesh changed shape: the garment BVH that picks the grabbed
+        # point has to keep up, or the next stroke aims at where the cloth
+        # used to be.
         self.garment_bvh = meshdata.build_bvh(self.pos, self.tris)
         context.area.tag_redraw()
 
@@ -1716,7 +1725,7 @@ class DR_OT_brush(Operator):
             moved = int(
                 (np.linalg.norm(self.pos - self.original, axis=1) > 1e-9).sum()
             )
-            self.report({"INFO"}, f"Pincel: {moved} vértice(s) movido(s)")
+            self.report({"INFO"}, f"Brush: {moved} vertex(es) moved")
         return {"FINISHED"}
 
     def cleanup(self, context):

@@ -5,6 +5,21 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-18, the interface in English
+
+* **The whole interface is now in English**: every property name and tooltip,
+  every panel label and message, every operator name, description and report,
+  the two report notes in the pipeline, and `bl_info`. The addon used to run in
+  Portuguese while its documentation was in English.
+* The vertex group names stay as they are (`Drapy_Rigidity`,
+  `Drapy_ShrinkWeight`, `Drapy_Bust`). Renaming them would orphan the painting
+  in files that already exist.
+* `test_marker_ops.py` matches four operator reports and was updated with them.
+* The tutorial's label glossary is gone, since there is nothing left to
+  translate, and the docs name the buttons directly.
+* Comments and docstrings inside the code are still in Portuguese, apart from
+  `core/brush.py`. They are not user visible.
+
 ### 2026-12-18, the pull brush
 
 * **A brush that pulls the garment by hand**, requested by the user and the
@@ -20,8 +35,8 @@ released yet.
 * Added `brush.grow`, a plain boolean ring dilation. `Topology.dilate` fades the
   weight as it spreads and stops growing after two steps, so a request for four
   rings quietly gave three.
-* New panel section **Pincel**, with *Raio do pincel*, *Anéis de folga* and
-  *Assentar ao soltar*.
+* New panel section **Brush**, with *Brush radius*, *Slack rings* and
+  *Settle on release*.
 * New test: `test_brush.py`, 20 checks. The suite is 18 tests.
 
 ### 2026-12-18, repository

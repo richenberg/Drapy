@@ -202,11 +202,17 @@ Each of these replaces a stage, so each needs its own decision.
 
 ### Documentation and interface
 
-* The panel is still in Portuguese while the docs are in English. Translating
-  the interface means touching `props.py`, `ui.py` and the operator report
-  strings, and `test_marker_ops.py` matches some of those strings. It is a
-  mechanical change but not a free one, and whether to do it at all is the
-  user's call, since they run Blender in Portuguese.
+* The interface was translated to English on 2026-12-18: property names and
+  tooltips, panel strings, operator labels, descriptions and reports, the two
+  report notes in `core/pipeline.py`, and `bl_info`. The vertex group names
+  (`Drapy_Rigidity`, `Drapy_ShrinkWeight`, `Drapy_Bust`) were left alone on
+  purpose, because renaming them would orphan painting in files that already
+  exist. Four report strings are matched by `test_marker_ops.py`: change one
+  and that test has to change with it.
+* **Comments and docstrings in `ops.py` and in `core/` are still Portuguese**,
+  `core/brush.py` aside. None of it is user visible, so it was left out of the
+  translation. Doing it is mechanical, and worth a pass of its own rather than
+  a line here and there, which would leave the files half and half.
 * The tutorial has no screenshots yet. The panel sections and the Empty
   placement for the bust marker are the two places where a picture would save
   the most words.

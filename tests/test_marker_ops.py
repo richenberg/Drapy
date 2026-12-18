@@ -212,9 +212,9 @@ def main():
     with Catch() as c:
         r = run(bpy.ops.drapy.bust_report)
     check("Conferir executou", r == {"FINISHED"}, f"({c.last()[:60]})")
-    check("Conferir conta os dois lados", "2 marcador" in c.last(),
+    check("Conferir conta os dois lados", "2 marker" in c.last(),
           f"({c.last()[:70]})")
-    check("Conferir não reclama de marcador no ar", "ATENÇÃO" not in c.all())
+    check("Conferir não reclama de marcador no ar", "WARNING: the marker" not in c.all())
 
     antes = world_z(garment, cup_i)
     with Catch() as c:
@@ -263,7 +263,7 @@ def main():
         run(bpy.ops.drapy.bust_report)
     check(
         "Conferir avisa quando o marcador está no ar",
-        "ATENÇÃO" in c.all() and "WARNING" in c.kinds(),
+        "WARNING: the marker" in c.all() and "WARNING" in c.kinds(),
         f"({c.last()[-60:]})",
     )
 
@@ -276,7 +276,7 @@ def main():
         r = run(bpy.ops.drapy.bust_report)
     check(
         "sem osso de peito, Conferir recusa e explica",
-        r == {"CANCELLED"} and "Marcador no corpo" in c.all(),
+        r == {"CANCELLED"} and "Marker on the body" in c.all(),
         f"({c.last()[:70]})",
     )
 
@@ -305,7 +305,7 @@ def main():
         r = run(bpy.ops.drapy.bust_report)
     check(
         "com marcador no corpo, Conferir aceita",
-        r == {"FINISHED"} and "marcador no corpo" in c.all(),
+        r == {"FINISHED"} and "marker on the body" in c.all(),
         f"({c.last()[:80]})",
     )
 

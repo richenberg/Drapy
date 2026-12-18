@@ -26,15 +26,15 @@ bl_info = {
     "author": "Recomp local",
     "version": (0, 1, 0),
     "blender": (4, 2, 0),
-    "location": "Viewport 3D > barra lateral (N) > Drapy",
-    "description": "Ajusta roupas ao corpo: shrinkwrap, rigidez, relaxação, despenetração e transferência de pesos",
+    "location": "3D Viewport > sidebar (N) > Drapy",
+    "description": "Fits garments to a body: shrinkwrap, rigidity, relaxation, depenetration and weight transfer",
     "doc_url": "https://github.com/richenberg/Drapy",
     "license": "SPDX:GPL-3.0-or-later",
     "category": "Object",
 }
 
-# Recarregar o addon durante o desenvolvimento precisa reimportar os submódulos,
-# senão o Blender serve as versões antigas que já estão em sys.modules.
+# Reloading the addon during development has to reimport the submodules, or
+# Blender serves the old versions already sitting in sys.modules.
 if "props" in locals():
     import importlib
     for _m in ("core.meshdata", "core.project", "core.rigidity", "core.relax",

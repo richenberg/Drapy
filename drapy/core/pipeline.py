@@ -115,7 +115,7 @@ def fit(
     report = FitReport()
     n = len(garment_pos)
     if n == 0:
-        report.notes.append("A roupa não tem vértices.")
+        report.notes.append("The garment has no vertices.")
         return garment_pos.copy(), report
 
     rest = garment_pos.copy()
@@ -245,8 +245,8 @@ def fit(
 
     if report.unmatched > 0:
         report.notes.append(
-            f"{report.unmatched} vértices ficaram sem corpo por perto "
-            f"(> {settings.max_distance:.3f} m) e não foram movidos."
+            f"{report.unmatched} vertices found no body nearby "
+            f"(> {settings.max_distance:.3f} m) and were not moved."
         )
 
     return pos, report

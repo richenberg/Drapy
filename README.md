@@ -68,16 +68,16 @@ Scripts. Running stale code has cost real debugging time here, see
 
 ## Quick start
 
-1. Pick **Corpo** (the body mesh) and **Roupa** (the garment).
-2. Click **Ajustar ao corpo**.
-3. Under *Pesos*, click **Transferir pesos**.
+1. Pick **Body** (the body mesh) and **Garment** (the garment).
+2. Click **Fit to body**.
+3. Under *Weights*, click **Transfer weights**.
 
 That covers a garment already modelled around the right pose. For everything
 else, including sleeves that will not leave the torso, breasts poking through
 the fabric and garments that arrive in the wrong pose, read the tutorial.
 
-The panel is in Portuguese. [docs/tutorial.md](docs/tutorial.md) opens with a
-label glossary so the steps make sense either way.
+The interface and the documentation are both in English. The original
+Portuguese write up of the project is kept in full under `docs/`, unchanged.
 
 ## Documentation
 
