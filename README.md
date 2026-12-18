@@ -30,6 +30,8 @@ Body mesh + garment mesh
   marker, no painting involved.
 * Transfers weights with per vertex uncertainty, smoothing only where the
   interpolation is in doubt.
+* Lets you pull a spot into place by hand with a brush, solving only the
+  brushed patch so the rest of the garment stays exactly where you left it.
 
 ## What it does not do
 
@@ -84,7 +86,7 @@ label glossary so the steps make sense either way.
 | [docs/tutorial.md](docs/tutorial.md) | Step by step, from first fit to the hard cases |
 | [docs/algorithm.md](docs/algorithm.md) | How the four stages work and why each decision was made |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Symptom to fix, with the measurement behind each one |
-| [docs/testing.md](docs/testing.md) | The 17 headless tests and what each one locks down |
+| [docs/testing.md](docs/testing.md) | The 18 headless tests and what each one locks down |
 | [docs/development.md](docs/development.md) | Layout, install loop, and the traps that cost time |
 | [docs/README.pt-BR.md](docs/README.pt-BR.md) | The original Portuguese write up, kept in full |
 
@@ -94,7 +96,7 @@ label glossary so the steps make sense either way.
 bash tools/run_tests.sh
 ```
 
-Seventeen headless Blender tests, most of them regressions for bugs that actually
+Eighteen headless Blender tests, most of them regressions for bugs that actually
 happened. They cover numerical stability, penetration, rigid shape preservation,
 edge stretch and weight correctness. See [docs/testing.md](docs/testing.md) for
 how to run them one at a time and for the two exit codes that look like failures

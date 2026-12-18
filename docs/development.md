@@ -15,10 +15,11 @@ drapy/              the addon, and the only folder Blender needs
     relax.py        stage 3, PBD edge and curvature
     depen.py        stage 4, push out what got in
     markers.py      the bust marker maths
+    brush.py        the pull brush, patch solve with a pinned halo
     posewarp.py     skin and unskin, bake to rest pose
     weights.py      weight transfer with uncertainty
     pipeline.py     FitSettings, fit(), FitReport
-tests/              17 headless tests, run through Blender
+tests/              18 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
@@ -149,15 +150,15 @@ These all happened. Each one cost at least an hour.
 In the order it should be taken, one step at a time, with the whole suite run
 between steps.
 
-### The brush that pulls the garment, requested and not started
+### The brush that pulls the garment, done
 
-A brush that pulls the garment in real time, so a region that came out wrong can
-be fixed by hand. This is the same gesture as cvELD ShellFitBrush, which is
-literally a brush.
+Landed on 2026-12-18. The design is written up in
+[algorithm.md](algorithm.md#the-pull-brush-corebrushpy) and the usage in
+[tutorial.md](tutorial.md#7-pulling-a-spot-into-place-by-hand). The measurements
+that decided it are kept below, because they are what any future change to the
+brush has to beat.
 
-It is feasible on one condition: the solver has to run only in the brush's
-neighbourhood. Measured on this machine, body and garment at 24 thousand
-vertices, best of 5:
+Body and garment at 24 thousand vertices, best of 5, whole garment solve:
 
 | Radius | Vertices | Projection | Depenetration | Total |
 |---|---|---|---|---|
@@ -166,34 +167,24 @@ vertices, best of 5:
 | 10 cm | 1077 | 28.6 ms | 31.8 ms | **61 ms** (16 fps) |
 | 15 cm | 1695 | 37.8 ms | 44.8 ms | **83 ms** (12 fps) |
 
-Writing all 24 thousand vertices back into Blender with `foreach_set` costs
-**1.4 ms**, so that is not the bottleneck and there is no need to write only the
-affected slice.
+Writing all 24 thousand vertices back with `foreach_set` costs **1.4 ms**, so
+there was never a need to write only the affected slice. The relaxation was the
+real threat: numpy over all edges, 30 ms per iteration regardless of brush size,
+which is why it runs on the sub mesh and not on the garment. As shipped, a whole
+stroke, drag plus projection plus relaxation plus depenetration, costs 4.3 ms on
+8066 vertices.
 
-Two warnings the numbers already show. The relaxation is numpy over **all**
-edges, 30 ms per iteration on the whole garment regardless of brush size, so it
-has to be restricted to the neighbourhood as well or it blows the frame budget
-on its own. And the guided ray costs little extra here (8.1 against 7.8 ms at a
-3 cm radius) because nearly every vertex under the brush is violating its
-clearance and would pay for the ray anyway. At larger radii the gap grows.
+What is still open on it:
 
-Suggested design, as a modal operator:
-
-1. In `invoke`, build the body BVH **once** and store rest positions and
-   topology. That is the expensive step, so do not repeat it per event.
-2. On each mouse move, move the vertices inside the radius by the drag delta.
-   That is pure numpy and instant, and it is the "pulling" part.
-3. Solve **locally**, projection plus relaxation plus depenetration, over the
-   radius plus a margin ring, one iteration per frame, discarding
-   `INBETWEEN_MOUSEMOVE`. If it stutters, rate limit rather than shrinking the
-   radius.
-4. On mouse release, run a few more local iterations to settle.
-
-It is verifiable without opening the interface: put the local loop in a pure
-function (`core/brush.py`) with a test that drags a point and checks that the
-cloth followed, that the neighbourhood outside the radius did not move, and that
-one iteration over 600 vertices stays under 40 ms. A modal operator cannot be
-tested in `--background`, but the logic can.
+* **No stroke by stroke undo.** Leaving the brush pushes one undo step for the
+  whole session. Blender gives a modal operator no clean way to push an undo
+  step per stroke without also pushing one per mouse move.
+* **No smoothing or pinning mode.** Only pulling. A smooth mode would be a few
+  lines, `Topology.smooth` restricted to the core, and nobody has asked for it.
+* **The garment BVH is rebuilt on mouse release**, which is the pick accuracy
+  the next stroke needs, and it is O(garment) rather than O(patch). On a very
+  heavy mesh that shows up as a pause when you let go; it has not been measured
+  as a problem yet.
 
 ### Larger rewrites, only after that
 

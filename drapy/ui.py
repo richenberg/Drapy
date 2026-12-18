@@ -362,6 +362,33 @@ class DR_PT_depen(DrapyPanelBase, Panel):
         col.prop(s, "depen_upper_fade")
 
 
+class DR_PT_brush(DrapyPanelBase, Panel):
+    bl_label = "Pincel"
+    bl_parent_id = "DR_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        s = context.scene.drapy
+
+        row = layout.row()
+        row.scale_y = 1.3
+        row.enabled = (
+            s.body is not None and s.garment is not None and s.body is not s.garment
+        )
+        row.operator("drapy.brush", icon="BRUSH_DATA")
+
+        col = layout.column()
+        col.label(text="Arraste o pano com o mouse.")
+        col.label(text="Roda: raio. Esc: sair.")
+
+        layout.use_property_split = True
+        col = layout.column()
+        col.prop(s, "brush_radius")
+        col.prop(s, "brush_rings")
+        col.prop(s, "brush_settle")
+
+
 class DR_PT_weights(DrapyPanelBase, Panel):
     bl_label = "Pesos"
     bl_parent_id = "DR_PT_main"
@@ -397,6 +424,7 @@ CLASSES = (
     DR_PT_bust,
     DR_PT_relax,
     DR_PT_depen,
+    DR_PT_brush,
     DR_PT_weights,
 )
 

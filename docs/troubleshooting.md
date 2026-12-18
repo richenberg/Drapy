@@ -47,6 +47,34 @@ its own.
 the cloth does not, that is correspondence. Region pairing is what fixes it, and
 it takes the weight going to chest bones from 63% to 100%.
 
+## The brush does not pull the cloth as far as I drag
+
+Expected. The cloth stops where the solver says the fabric cannot go any
+further: the edges around the patch are at their stretch limit, or the body is
+in the way. The gap between your cursor and the cloth is the amount the solver
+pulled back.
+
+If you want more travel, the levers are *Relaxação > Esticar até*, which is how
+far an edge may stretch, and **Anéis de folga** in the brush, which is how many
+rings of cloth share that stretch. Dragging harder will not help.
+
+## The brush will not grab anything
+
+The first click has to land **on the garment**, not next to it and not on the
+body. Clicking anywhere else passes the click through to Blender, so the view
+responds as usual and the cloth does not move. Check also that *Roupa* in the
+panel is the object you are pointing at: the brush only ever touches the one
+named there.
+
+## A brush stroke moved cloth far from where I was brushing
+
+It cannot, and if you can reproduce it, it is a bug worth reporting. The solver
+only ever sees the brushed patch and a ring of pinned vertices around it, and
+`test_brush.py` checks that everything outside moves by exactly zero.
+
+What looks like this and is not: **Ajustar ao corpo** clicked by accident while
+the brush was open, which moves the whole garment.
+
 ## Conferir says there is no chest bone in the rig
 
 The rig has no bone named like a breast (`breast`, `peito`, `seio`, `bust`,

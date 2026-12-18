@@ -5,6 +5,25 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-18, the pull brush
+
+* **A brush that pulls the garment by hand**, requested by the user and the
+  first item on the roadmap. `drapy.brush` is a modal operator in the viewport:
+  drag the cloth with the left mouse button, wheel for radius, Esc to leave.
+* The solver runs on a **patch**, the brushed vertices plus a few topological
+  rings, with one more ring around it pinned. A whole stroke costs 4.3 ms on a
+  garment of 8066 vertices, against 30 ms for one relaxation iteration over a
+  24 thousand vertex garment, which is the cost this design exists to avoid.
+* Everything the brush does lives in `core/brush.py` as plain numpy, so it is
+  tested headless; the modal operator only converts mouse positions and writes
+  the mesh back.
+* Added `brush.grow`, a plain boolean ring dilation. `Topology.dilate` fades the
+  weight as it spreads and stops growing after two steps, so a request for four
+  rings quietly gave three.
+* New panel section **Pincel**, with *Raio do pincel*, *Anéis de folga* and
+  *Assentar ao soltar*.
+* New test: `test_brush.py`, 20 checks. The suite is 18 tests.
+
 ### 2026-12-18, repository
 
 * Moved the tests out of `drapy/` into `tests/`, so the addon folder holds only

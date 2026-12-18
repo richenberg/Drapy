@@ -37,6 +37,11 @@ English meaning next to it the first time.
 | Mola na banda | Spring inside the band |
 | Impedir inversão | Prevent flipping |
 | Despenetração | Depenetration |
+| Pincel | Brush |
+| Pincel de puxar | Pull brush |
+| Raio do pincel | Brush radius |
+| Anéis de folga | Slack rings |
+| Assentar ao soltar | Settle on release |
 | Margem / Força | Margin / Strength |
 | Pesos | Weights |
 | Transferir pesos | Transfer weights |
@@ -229,7 +234,64 @@ the advice and it was wrong. Turn on **Casar pela normal** instead, which is the
 default now, and read
 [algorithm.md](algorithm.md#match-along-the-normal-the-armpit).
 
-## 7. Reading a fit report
+## 7. Pulling a spot into place by hand
+
+The automatic fit treats the whole garment the same way. Sometimes one place
+needs a decision only you can make: a cuff that should sit above the wrist
+rather than below it, a hem caught on a hip, a collar that wants to be a
+little further from the neck. That is the brush.
+
+Open **Pincel** in the sidebar and click **Pincel de puxar**. The cursor turns
+into a circle and the viewport stays interactive: you can orbit with the middle
+mouse button and zoom while the brush is running, which matters on a closed
+garment, where no single angle shows the problem.
+
+1. Point at the cloth and hold the left mouse button.
+2. Drag. The cloth inside the circle follows the mouse, falling off to nothing
+   at the edge of the circle, and the solver runs behind the drag: it keeps the
+   cloth off the body, keeps the edges from stretching past their limit and
+   pushes back out anything you push in.
+3. Release. The patch gets a few more solver iterations to settle.
+4. **Esc** or right click leaves the brush. **Ctrl+Z** after that undoes the
+   whole session of strokes, not one stroke at a time.
+
+The mouse wheel changes the radius while the brush is running, between strokes,
+and the circle shows the new size immediately. Scrolling during a drag zooms the
+viewport instead, which is what you want mid stroke.
+
+### What the brush will not do
+
+**It does not move anything outside the circle.** That is the point of it, and
+it is enforced rather than hoped for: the solver only ever sees the patch, and
+the ring of vertices around the patch is pinned. If you need the whole garment
+to move, that is **Ajustar ao corpo**, not the brush.
+
+**It does not drag cloth through the body.** Push the cursor into the
+character and the cloth goes as far as the clearance in *Ajuste > Folga mínima*
+allows and then stops. This is deliberate: pulling a sleeve through an arm and
+having it stay there would be a fit you cannot use.
+
+**It does not pull the cloth all the way to the cursor.** The cloth lags behind
+your hand a little, by exactly as much as the solver pulled back. That gap is
+the solver telling you the fabric does not reach: the edges are at their stretch
+limit, or the body is in the way.
+
+### The two settings worth touching
+
+**Raio do pincel** is the size of the area one stroke grabs, in metres, and the
+wheel changes it anyway. The cost of a stroke follows this number and not the
+size of the garment, so a small radius stays smooth on a dense mesh.
+
+**Anéis de folga** is how many rings of vertices beyond the circle take part in
+the solve. They are where the stretch from the stroke goes. At zero the stretch
+stops dead at the edge of the circle and leaves a visible crease; two is enough
+for most meshes, and raising it makes the stroke softer and slightly slower.
+
+**Assentar ao soltar** is how many iterations run when you let go. Raise it if
+the cloth still looks unsettled when a stroke ends, lower it if letting go feels
+sluggish on a heavy mesh.
+
+## 8. Reading a fit report
 
 After **Ajustar ao corpo** the status bar carries a one line summary and the Info
 editor keeps the whole thing. Worth knowing:
@@ -245,7 +307,7 @@ editor keeps the whole thing. Worth knowing:
   garment entirely. Check that the Empty is on the garment and not inside the
   body.
 
-## 8. A diagnostic for a session that is already going wrong
+## 9. A diagnostic for a session that is already going wrong
 
 `tools/diag_peito.py` is read only. It changes nothing and saves nothing. Open
 it in the Scripting workspace and hit Run, with Corpo and Roupa already picked in

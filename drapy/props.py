@@ -477,6 +477,37 @@ class DrapySettings(PropertyGroup):
         default=True,
     )
 
+    # ------------------------------------------------------------- pincel
+    brush_radius: FloatProperty(
+        name="Raio do pincel",
+        description=(
+            "Tamanho da área que uma pincelada agarra, em metros. Dentro do "
+            "pincel o pano acompanha o mouse inteiro; na borda ele não "
+            "acompanha nada, com uma passagem suave entre os dois. Também se "
+            "muda com a roda do mouse durante a pincelada"
+        ),
+        default=0.06, min=0.002, max=0.5, step=0.1, precision=3, unit="LENGTH",
+    )
+    brush_rings: IntProperty(
+        name="Anéis de folga",
+        description=(
+            "Quantos anéis de vértices além do pincel entram na conta. São "
+            "eles que recebem o estiramento da pincelada: com zero, o pano "
+            "esticado para na borda do pincel e a emenda aparece. Mais anéis "
+            "deixam a pincelada mais macia e um pouco mais cara"
+        ),
+        default=2, min=0, max=8,
+    )
+    brush_settle: IntProperty(
+        name="Assentar ao soltar",
+        description=(
+            "Iterações do solver rodadas quando o botão do mouse é solto. "
+            "Durante o arrasto roda uma por evento, para o pincel acompanhar "
+            "a mão; ao soltar vale gastar mais e deixar o pedaço descansar"
+        ),
+        default=8, min=1, max=40,
+    )
+
     # -------------------------------------------------------------- geral
     use_rest_pose: BoolProperty(
         name="Trabalhar na pose de descanso",

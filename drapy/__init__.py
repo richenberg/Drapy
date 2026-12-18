@@ -39,7 +39,7 @@ if "props" in locals():
     import importlib
     for _m in ("core.meshdata", "core.project", "core.rigidity", "core.relax",
                "core.depen", "core.weights", "core.pipeline",
-               "core.markers", "core.posewarp",
+               "core.markers", "core.posewarp", "core.brush",
                "props", "ops", "ui"):
         _mod = locals().get(_m.split(".")[-1])
         if _mod is not None:

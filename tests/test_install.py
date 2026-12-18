@@ -19,7 +19,7 @@ FALHAS = []
 # Operadores registrados?
 for name in ("fit", "transfer_weights", "make_group", "set_mode",
              "assign_selection", "clear_rigidity", "pose_arms",
-             "clear_temp_pose", "bake_rest_shape", "dress"):
+             "clear_temp_pose", "bake_rest_shape", "dress", "brush"):
     ok = hasattr(bpy.ops.drapy, name)
     if not ok:
         FALHAS.append(f"operador {name}")
@@ -27,7 +27,7 @@ for name in ("fit", "transfer_weights", "make_group", "set_mode",
 
 # Propriedades novas chegaram junto?
 for name in ("use_rest_pose", "pose_angle", "temp_pose", "preserve_looseness",
-             "guided_rays"):
+             "guided_rays", "brush_radius", "brush_rings", "brush_settle"):
     ok = s is not None and hasattr(s, name)
     if not ok:
         FALHAS.append(f"propriedade {name}")
@@ -39,8 +39,8 @@ panels = sorted(
     for c in bpy.types.Panel.__subclasses__()
     if c.__name__.startswith("DR_PT_")
 )
-esperados = ["DR_PT_depen", "DR_PT_fit", "DR_PT_main", "DR_PT_pose",
-             "DR_PT_relax", "DR_PT_rigidity", "DR_PT_weights"]
+esperados = ["DR_PT_brush", "DR_PT_depen", "DR_PT_fit", "DR_PT_main",
+             "DR_PT_pose", "DR_PT_relax", "DR_PT_rigidity", "DR_PT_weights"]
 faltando = [p for p in esperados if p not in panels]
 if faltando:
     FALHAS.append("paineis " + ",".join(faltando))

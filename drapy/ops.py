@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import math
 import time
 from contextlib import contextmanager
 
 import bpy
+import gpu
 import numpy as np
 from bpy.types import Operator
+from bpy_extras import view3d_utils
+from gpu_extras.batch import batch_for_shader
 from mathutils import Matrix, Vector
 
-from .core import markers, meshdata, pipeline, posewarp, weights as wmod
+from .core import brush, markers, meshdata, pipeline, posewarp, weights as wmod
 from .props import (
     BUST_GROUP,
     BUST_WORDS,
@@ -1425,6 +1429,310 @@ class DR_OT_dress(Operator):
         return {"FINISHED"}
 
 
+# ------------------------------------------------------------------ pincel
+
+
+def _brush_settings(s) -> brush.BrushSettings:
+    """Monta as opções do pincel a partir do painel.
+
+    O pincel lê os mesmos parâmetros do ajuste automático de propósito: uma
+    pincelada tem de deixar o pano onde o ajuste deixaria, senão a peça fica
+    com duas folgas diferentes e a emenda aparece.
+    """
+    return brush.BrushSettings(
+        radius=s.brush_radius,
+        rings=s.brush_rings,
+        offset=s.offset,
+        max_distance=s.max_distance,
+        step=s.step,
+        guided_rays=s.guided_rays,
+        require_face=s.require_face,
+        relax_iterations=1,
+        stretch_stiffness=s.stretch_stiffness,
+        bend_stiffness=s.bend_stiffness,
+        stretch_min=s.stretch_min,
+        stretch_max=s.stretch_max,
+        stretch_inner=s.stretch_inner,
+        limit_fold=s.limit_fold,
+        depenetrate=s.depenetrate,
+        depen_margin=s.depen_margin,
+        depen_strength=s.depen_strength,
+    )
+
+
+def _draw_brush_cursor(op):
+    """Círculo do raio do pincel, desenhado em pixels na região.
+
+    Em pixels, e não em 3D, porque o círculo só serve para dizer o que a
+    próxima pincelada vai pegar: ele não precisa acompanhar a superfície, e
+    acompanhando ficaria escondido dentro do corpo metade do tempo.
+
+    O contexto vem de `bpy.context` e não de um capturado no `invoke`: o
+    desenho roda uma vez por região de viewport, e é só comparando a área
+    desenhada com a do pincel que o círculo deixa de aparecer nas outras.
+    """
+    context = bpy.context
+    region = context.region
+    rv3d = context.region_data
+    if region is None or rv3d is None or op.mouse is None:
+        return
+    if context.area is not op.area:
+        return
+
+    center = op.pivot if op.pivot is not None else None
+    radius_px = op.radius_px(context, center)
+    if radius_px is None:
+        return
+
+    steps = 48
+    ring = []
+    for i in range(steps):
+        a0 = 2.0 * math.pi * i / steps
+        a1 = 2.0 * math.pi * (i + 1) / steps
+        ring.append((op.mouse[0] + math.cos(a0) * radius_px,
+                     op.mouse[1] + math.sin(a0) * radius_px))
+        ring.append((op.mouse[0] + math.cos(a1) * radius_px,
+                     op.mouse[1] + math.sin(a1) * radius_px))
+
+    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    batch = batch_for_shader(shader, "LINES", {"pos": ring})
+    gpu.state.blend_set("ALPHA")
+    shader.bind()
+    shader.uniform_float("color", (1.0, 0.6, 0.1, 0.9) if op.dragging
+                         else (1.0, 1.0, 1.0, 0.6))
+    batch.draw(shader)
+    gpu.state.blend_set("NONE")
+
+
+class DR_OT_brush(Operator):
+    """Puxa o pano com o mouse, resolvendo só o pedaço pincelado."""
+
+    bl_idname = "drapy.brush"
+    bl_label = "Pincel de puxar"
+    bl_description = (
+        "Arrasta um pedaço da roupa com o mouse. O solver roda só na área do "
+        "pincel: o resto da peça não se mexe. Roda o mouse para mudar o raio, "
+        "Esc ou botão direito para sair"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        s = context.scene.drapy
+        return (
+            context.area is not None
+            and context.area.type == "VIEW_3D"
+            and s.body is not None
+            and s.garment is not None
+            and s.body is not s.garment
+        )
+
+    # ------------------------------------------------------------- estado
+
+    def radius_px(self, context, center):
+        """Raio do pincel em pixels, medido no ponto onde ele está."""
+        region = context.region
+        rv3d = context.region_data
+        if center is None:
+            # Sem ponto de apoio, mede no que estiver sob o cursor, na
+            # profundidade do pivô da vista.
+            center = view3d_utils.region_2d_to_location_3d(
+                region, rv3d, self.mouse, rv3d.view_location
+            )
+        center = Vector(center)
+        right = rv3d.view_matrix.inverted().to_3x3() @ Vector((1.0, 0.0, 0.0))
+        a = view3d_utils.location_3d_to_region_2d(region, rv3d, center)
+        b = view3d_utils.location_3d_to_region_2d(
+            region, rv3d, center + right * self.settings.radius
+        )
+        if a is None or b is None:
+            return None
+        return (b - a).length
+
+    def ray(self, context):
+        """Origem e direção do raio do cursor, em espaço de mundo."""
+        region = context.region
+        rv3d = context.region_data
+        origin = view3d_utils.region_2d_to_origin_3d(region, rv3d, self.mouse)
+        direction = view3d_utils.region_2d_to_vector_3d(region, rv3d, self.mouse)
+        return origin, direction
+
+    def pick(self, context):
+        """Ponto da roupa sob o cursor, ou `None` se o cursor está no vazio."""
+        origin, direction = self.ray(context)
+        hit = self.garment_bvh.ray_cast(origin, direction)
+        return None if hit[0] is None else np.array(hit[0], dtype=np.float64)
+
+    def plane_point(self, context):
+        """Onde o cursor está, na profundidade do ponto que ele agarrou.
+
+        O arrasto acontece no plano da câmera que passa pelo ponto agarrado.
+        É o que o usuário espera de um arrasto 2D e é o que evita que a peça
+        salte para longe quando o cursor sai de cima da malha.
+        """
+        return np.array(
+            view3d_utils.region_2d_to_location_3d(
+                context.region, context.region_data, self.mouse,
+                Vector(self.pivot),
+            ),
+            dtype=np.float64,
+        )
+
+    # -------------------------------------------------------------- malha
+
+    def read_garment(self, context):
+        g = context.scene.drapy.garment
+        self.gmesh = g.data
+        self.matrix = meshdata.matrix_to_np(g.matrix_world)
+        self.inv_matrix = np.linalg.inv(self.matrix)
+        local = meshdata.read_vertices(self.gmesh)
+        self.pos = meshdata.transform_points(local, self.matrix)
+        self.original = self.pos.copy()
+        self.rest = self.pos.copy()
+        self.tris = meshdata.read_triangles(self.gmesh)
+        self.edges = meshdata.read_edges(self.gmesh)
+        self.topo = meshdata.Topology(len(self.pos), self.edges)
+        self.garment_bvh = meshdata.build_bvh(self.pos, self.tris)
+
+    def write_garment(self):
+        local = meshdata.transform_points(self.pos, self.inv_matrix)
+        self.gmesh.vertices.foreach_set("co", local.astype(np.float32).ravel())
+        self.gmesh.update()
+
+    # ------------------------------------------------------------ eventos
+
+    def invoke(self, context, event):
+        s = context.scene.drapy
+        problem = _validate(s)
+        if problem:
+            self.report({"ERROR"}, problem)
+            return {"CANCELLED"}
+
+        self.settings = _brush_settings(s)
+        self.area = context.area
+        self.mouse = (event.mouse_region_x, event.mouse_region_y)
+        self.pivot = None
+        self.dragging = False
+        self.strokes = 0
+
+        self.bvh, _, _, _, _, self.owner = _body_bvh(context, s)
+        self.read_garment(context)
+
+        self.handler = bpy.types.SpaceView3D.draw_handler_add(
+            _draw_brush_cursor, (self,), "WINDOW", "POST_PIXEL"
+        )
+        context.window_manager.modal_handler_add(self)
+        context.workspace.status_text_set(
+            "Arraste para puxar o pano · roda do mouse: raio · "
+            "Esc: sair · Ctrl+Z depois de sair: desfazer"
+        )
+        context.area.tag_redraw()
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type in {"MOUSEMOVE", "INBETWEEN_MOUSEMOVE"}:
+            self.mouse = (event.mouse_region_x, event.mouse_region_y)
+            if self.dragging:
+                self.pull(context)
+            context.area.tag_redraw()
+            return {"RUNNING_MODAL"}
+
+        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+            self.mouse = (event.mouse_region_x, event.mouse_region_y)
+            grabbed = self.pick(context)
+            if grabbed is None:
+                # Clicar no vazio não é um erro: é como se gira a vista.
+                return {"PASS_THROUGH"}
+            self.pivot = grabbed
+            self.dragging = True
+            context.area.tag_redraw()
+            return {"RUNNING_MODAL"}
+
+        if event.type == "LEFTMOUSE" and event.value == "RELEASE":
+            if self.dragging:
+                self.release(context)
+            return {"RUNNING_MODAL"}
+
+        if event.type in {"WHEELUPMOUSE", "WHEELDOWNMOUSE"} and not self.dragging:
+            factor = 1.1 if event.type == "WHEELUPMOUSE" else 1.0 / 1.1
+            s = context.scene.drapy
+            s.brush_radius = max(0.002, min(0.5, s.brush_radius * factor))
+            self.settings.radius = s.brush_radius
+            context.area.tag_redraw()
+            return {"RUNNING_MODAL"}
+
+        if event.type in {"RIGHTMOUSE", "ESC"} and event.value == "PRESS":
+            return self.finish(context)
+
+        # Girar e dar zoom continuam valendo: ajustar de um ângulo só não
+        # serve para nada numa peça fechada.
+        if event.type in {"MIDDLEMOUSE", "TRACKPADPAN", "TRACKPADZOOM"}:
+            return {"PASS_THROUGH"}
+        if event.type in {"WHEELUPMOUSE", "WHEELDOWNMOUSE"}:
+            return {"PASS_THROUGH"}
+
+        return {"RUNNING_MODAL"}
+
+    # ------------------------------------------------------------ trabalho
+
+    def pull(self, context):
+        """Uma pincelada: o que o mouse andou desde o último evento."""
+        target = self.plane_point(context)
+        delta = target - self.pivot
+        if float(np.linalg.norm(delta)) < 1e-6:
+            return
+
+        self.pos, _, moved = brush.stroke(
+            self.pos, self.rest, self.tris, self.edges, self.topo, self.bvh,
+            self.pivot, delta, self.settings,
+        )
+        # O pivô segue o mouse, não o pano: o pano fica para trás do cursor
+        # por causa do solver, e seguir o pano faria o arrasto arrastar-se.
+        self.pivot = target
+        self.strokes += 1
+        if moved:
+            self.write_garment()
+
+    def release(self, context):
+        """Solta o botão: deixa o pedaço assentar antes de parar."""
+        self.dragging = False
+        self.pos, _ = brush.settle(
+            self.pos, self.rest, self.tris, self.edges, self.topo, self.bvh,
+            *brush.patch(self.pos, self.topo, self.pivot,
+                         self.settings.radius, self.settings.rings),
+            self.settings,
+            iterations=context.scene.drapy.brush_settle,
+        )
+        self.write_garment()
+        # A malha mudou de forma: o BVH da roupa que escolhe o ponto agarrado
+        # tem de acompanhar, senão a próxima pincelada mira onde o pano
+        # estava.
+        self.garment_bvh = meshdata.build_bvh(self.pos, self.tris)
+        context.area.tag_redraw()
+
+    def finish(self, context):
+        self.cleanup(context)
+        if self.strokes:
+            moved = int(
+                (np.linalg.norm(self.pos - self.original, axis=1) > 1e-9).sum()
+            )
+            self.report({"INFO"}, f"Pincel: {moved} vértice(s) movido(s)")
+        return {"FINISHED"}
+
+    def cleanup(self, context):
+        if getattr(self, "handler", None) is not None:
+            bpy.types.SpaceView3D.draw_handler_remove(self.handler, "WINDOW")
+            self.handler = None
+        _release(getattr(self, "owner", None))
+        self.owner = None
+        context.workspace.status_text_set(None)
+        if context.area is not None:
+            context.area.tag_redraw()
+
+    def cancel(self, context):
+        self.cleanup(context)
+
+
 CLASSES = (
     DR_OT_fit,
     DR_OT_transfer_weights,
@@ -1437,6 +1745,7 @@ CLASSES = (
     DR_OT_assign_selection,
     DR_OT_clear_rigidity,
     DR_OT_bust_report,
+    DR_OT_brush,
 )
 
 

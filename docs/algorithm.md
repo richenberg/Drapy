@@ -284,6 +284,88 @@ if **all three** of its vertices are in the region. Accepting the ones that
 merely touch would let the sub mesh leak into the torso, which is the exact thing
 pairing is meant to avoid.
 
+## The pull brush (`core/brush.py`)
+
+The four stages above run on the whole garment. The brush runs the same three
+of them, projection, relaxation and depenetration, on a patch of a few dozen
+vertices, once per mouse event, while the user drags.
+
+The reason it has to be a patch and not the garment is measured. Relaxation is
+numpy over every edge in the mesh, around 30 ms per iteration on 24 thousand
+vertices, which spends a 60 fps frame before the projection has started. The
+cost of a stroke has to follow the size of the brush, not the size of the
+garment, and that is what the patch gives: **4 ms per stroke** on a garment of
+8066 vertices, measured over 20 strokes in `test_brush.py`, against 16 ms for
+projection and depenetration alone on a 3 cm radius in a 24 thousand vertex
+mesh.
+
+### Core and halo
+
+The patch is two layers:
+
+* the **core**, everything the brush radius caught plus `rings` topological
+  rings outward, which is what the solver may move;
+* the **halo**, one more ring around the core, included in the sub mesh and
+  **pinned** through every stage.
+
+The halo is not padding. Without it the boundary of the patch has an incomplete
+triangle fan, so its vertex normals point somewhere wrong, and with *Casar pela
+normal* on those normals are what decides which part of the body a vertex
+belongs to. Pinning the halo also keeps the edge of the patch from sliding away
+from the cloth it is attached to, which would leave a seam exactly where the
+user was not brushing.
+
+Rings are counted in **edges**, not metres, so a dense mesh gets a thin ring and
+a coarse one a wide ring. That is the right unit here: what the relaxation needs
+is enough edges between the cloth being pulled and the pinned boundary to spread
+the stretch over, and that is a count.
+
+`Topology.dilate` was the obvious tool for growing the region and is the wrong
+one. It carries a weight and fades it as it travels, which is what rigidity
+painting wants; past two steps the weight has faded to zero and the region stops
+growing, so asking for four rings quietly gave three. `brush.grow` is a plain
+boolean dilation, and `test_brush.py` locks the difference by asking for more
+rings and checking the core actually got bigger.
+
+### The drag and the solve are separate
+
+`brush.drag` moves the vertices under the cursor by the mouse delta with a
+smoothstep falloff, the same falloff as the bust marker and for the same reason:
+a linear one leaves a visible crease at the edge of the radius. It is one
+distance computation and one add, so it is instant at any mesh size.
+
+That split matters for how the brush feels. The drag is what the user's hand is
+doing and it must happen on every event; the solve is what the cloth does about
+it and can be rate limited without the brush feeling broken. The modal operator
+currently runs one solver iteration per event and a configurable number on
+release.
+
+The pivot follows the **mouse**, not the cloth. Following the cloth sounds more
+physical and is wrong: the cloth lags behind the cursor by whatever the solver
+pulled back, so a pivot on the cloth falls further behind on every event and the
+stroke crawls to a halt.
+
+### Nothing outside the patch moves, and it is checked
+
+Every stage masks to the free vertices, and `brush.settle` writes the halo back
+from the input array afterwards even though each stage already pinned it. That
+last line is redundant on purpose: one stage forgetting the mask would show up
+to the user as a garment quietly drifting outside the brush, days later and
+nowhere near the stroke that caused it.
+
+`test_brush.py` checks displacement outside the core is exactly zero, not small.
+A bit identical result is a promise the user can rely on after they have spent
+an hour placing the rest of the garment.
+
+### What runs where
+
+Everything in `core/brush.py` is numpy plus BVH queries and has no interface, so
+it runs under `--background` and is tested there. The modal operator in
+`ops.py::DR_OT_brush` is the part that cannot be: it builds the body BVH once in
+`invoke`, converts mouse positions into world space on the plane through the
+grabbed point, and writes the result back into the mesh. The split is what makes
+the brush testable at all.
+
 ## Weight transfer (`core/weights.py`)
 
 More careful than Blender's Data Transfer. It interpolates weights by barycentric

@@ -1,6 +1,6 @@
 # Tests
 
-Seventeen headless Blender tests. They cover numerical stability, absence of
+Eighteen headless Blender tests. They cover numerical stability, absence of
 penetration, rigid shape preservation, edge stretch and weight correctness.
 Most of them are regressions for bugs that actually happened, and each one says
 in its own output what it is locking down.
@@ -58,10 +58,11 @@ The tests find the addon from their own location, so the repo can live anywhere.
 | `test_marker.py` | The too-high top, by the maths. With region pairing the cup drops 0.0 cm, with the marker 13.4 cm, stopping at chest height. Also that the pulled area is local, that the mirror reflects across the body's axis and that nothing outside the radius moves. |
 | `test_marker_ops.py` | The same through the user's path, with an Empty in the scene and the panel's buttons. Checks that the Empty is read in world space, that the mirror pulls the other side, that **Conferir** warns when the marker is in the air, that a rig **with no chest bone** is refused with an explanation and works again with *Marcador no corpo*, and that with no marker nothing is pulled. |
 | `test_axila.py` | The sleeve between arm and torso. By nearest point it ends 19.3 mm from the arm, closer than it started. Matching along the garment's normal, 25.0 mm, exactly the clearance asked for. The fixture is hand built: two closed boxes facing each other and a patch of sleeve in the gap, nearer the torso. |
+| `test_brush.py` | The pull brush. Nothing outside the brushed patch moves, by **exactly** zero and not by a small number; a stroke pushed into the body leaves the cloth 4.5 mm outside it; a stroke costs 4.3 ms on 8066 vertices, which is a frame to spare at 60 fps; and asking for more rings gives a bigger patch, which `Topology.dilate` silently did not. |
 | `test_detect.py` | Arm bone detection, including the control rig refusal. |
 | `test_ui.py` | Draws the panels in 128 combinations against a stand-in layout. A broken panel showed up in no other test: the addon registered, the operators ran, the suite stayed green, and the user got an `AttributeError` where the panel should be. |
 | `test_ops.py` | The operators through `bpy.ops`, with the addon installed. |
-| `test_install.py` | Smoke test of the installed addon. It enables, registers 8 panels and 11 operators, `scene.drapy` exists, `fit` plus `transfer_weights` run end to end, and the legacy `MT_Bust` group is recognised. |
+| `test_install.py` | Smoke test of the installed addon. It enables, registers 9 panels and 12 operators, `scene.drapy` exists, `fit` plus `transfer_weights` run end to end, and the legacy `MT_Bust` group is recognised. |
 | `test_perf.py` | Timing. Prints `PERF_FIM` on success. Treat its absolute numbers with suspicion, see below. |
 
 ## Writing a new fixture
