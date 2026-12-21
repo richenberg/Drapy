@@ -82,7 +82,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .meshdata import build_bvh
+from .meshdata import cached_bvh
 
 
 def _barycentric(p: np.ndarray, q0: np.ndarray, q1: np.ndarray,
@@ -110,15 +110,18 @@ def _barycentric(p: np.ndarray, q0: np.ndarray, q1: np.ndarray,
             usable & np.isfinite(second) & np.isfinite(third))
 
 
-def find_pairs(positions: np.ndarray, tris: np.ndarray) -> np.ndarray:
+def find_pairs(positions: np.ndarray, tris: np.ndarray, cache=None) -> np.ndarray:
     """Pairs of garment triangles that intersect, sharing no vertex.
 
     Shape (P, 2). The tree is rebuilt here because the positions change every
-    pass, which is the bulk of what this stage costs.
+    pass, which is the bulk of what this stage costs. `cache` is an optional
+    `meshdata.TreeCache`, shared with `probes`: it returns the stored tree
+    when the positions have not moved since it was built, and builds a new
+    one when they have.
     """
     if len(tris) == 0:
         return np.zeros((0, 2), dtype=np.int64)
-    bvh = build_bvh(positions, tris)
+    bvh = cached_bvh(cache, positions, tris)
     pairs = bvh.overlap(bvh)
     if not pairs:
         return np.zeros((0, 2), dtype=np.int64)
@@ -148,6 +151,7 @@ def resolve(
     strength: float = 1.0,
     pinned: np.ndarray | None = None,
     iterations: int = 1,
+    cache=None,
 ) -> tuple[np.ndarray, int, int]:
     """Push the garment's own layers apart to `thickness` metres.
 
@@ -174,7 +178,7 @@ def resolve(
     first_pairs = 0
     corrected = 0
     for step in range(max(iterations, 0)):
-        pairs = find_pairs(pos, tris)
+        pairs = find_pairs(pos, tris, cache=cache)
         if step == 0:
             first_pairs = len(pairs)
         if not len(pairs):

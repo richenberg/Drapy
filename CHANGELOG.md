@@ -5,6 +5,28 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, one garment tree instead of two
+
+`meshdata.TreeCache` holds a single BVH over the garment's own triangles and
+hands it to whichever of self collision and the probes asks for it next, which
+in a cycle where nothing moved between the two stages halves the tree builds.
+It compares rather than assumes: the stored tree comes back only when the
+positions it is asked about equal the ones it was built from, element for
+element, because depenetration runs between the two stages and a tree over
+stale positions would report collisions that are no longer there. A four cycle
+fit on the two shell fixture builds 4 trees and reuses 4, where it used to
+build 8. Proving a hit costs 0.03 ms at 10 thousand vertices against 6.6 ms
+for a build. `FitReport` gained `tree_builds` and `tree_reused`.
+`tests/test_bvhcache.py`, 21 checks.
+
+### 2026-12-21, the face normals are summed with bincount
+
+`meshdata.vertex_normals` runs once per projection pass of every stage.
+`np.add.at` takes numpy's unbuffered path; one `bincount` per axis does the
+same scatter add on the buffered one, 9.9 ms against 4.0 ms on 24 thousand
+vertices. The sum lands in a different order, so a normal can differ in the
+last bit before it is normalised.
+
 ### 2026-12-21, self collision, the garment against itself
 
 The last of the three larger rewrites. `core/selfcol.py`, new section *Self

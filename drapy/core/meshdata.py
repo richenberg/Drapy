@@ -116,6 +116,57 @@ def build_bvh(verts_world: np.ndarray, tris: np.ndarray) -> BVHTree:
     )
 
 
+class TreeCache:
+    """One garment BVH, handed to whichever stage asks for it next.
+
+    `selfcol` and `probes` both want a tree over the garment's own
+    triangles, and they run in the same cycle, so the second build is often
+    the first one over again. They cannot simply share one: depenetration
+    runs between them and usually moves something, and a tree over stale
+    positions would report collisions that are no longer there.
+
+    So the cache compares, rather than assumes. It keeps the positions the
+    tree was built from and hands the tree back only when the positions it
+    is asked about are equal to them, element for element. A copy and a
+    comparison of 24 thousand vertices costs a few tenths of a millisecond
+    against the 19 ms of a build, and the comparison is exact, so a stale
+    tree cannot come back.
+
+    The hit happens when nothing moved between the two stages, which is the
+    end of every fit that converges and the whole of every cycle that had
+    nothing to correct. `builds` and `hits` count both for the tests.
+    """
+
+    def __init__(self):
+        self._verts = None
+        self._tris = None
+        self._tree = None
+        self.builds = 0
+        self.hits = 0
+
+    def get(self, verts_world: np.ndarray, tris: np.ndarray) -> BVHTree:
+        if (self._tree is not None
+                and self._verts.shape == verts_world.shape
+                and self._tris.shape == tris.shape
+                and np.array_equal(self._verts, verts_world)
+                and np.array_equal(self._tris, tris)):
+            self.hits += 1
+            return self._tree
+
+        self._tree = build_bvh(verts_world, tris)
+        self._verts = verts_world.copy()
+        self._tris = tris.copy()
+        self.builds += 1
+        return self._tree
+
+
+def cached_bvh(cache, verts_world: np.ndarray, tris: np.ndarray) -> BVHTree:
+    """`cache.get` when there is a cache, a plain build when there is not."""
+    if cache is None:
+        return build_bvh(verts_world, tris)
+    return cache.get(verts_world, tris)
+
+
 def build_region_bvh(verts_world: np.ndarray, tris: np.ndarray, vert_mask: np.ndarray):
     """BVH of the triangles of one body region only.
 

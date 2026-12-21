@@ -15,7 +15,7 @@ import numpy as np
 
 from . import (arap, depen, probes, project, relax, rigidity, selfcol,
                shapematch)
-from .meshdata import Topology, normalize, vertex_normals
+from .meshdata import Topology, TreeCache, normalize, vertex_normals
 
 
 @dataclass
@@ -121,6 +121,8 @@ class FitReport:
     probed_faces: int = 0
     probes_spent: int = 0
     region_verts: int = 0
+    tree_builds: int = 0
+    tree_reused: int = 0
     max_move: float = 0.0
     mean_standoff: float = 0.0
     notes: list[str] = field(default_factory=list)
@@ -209,6 +211,12 @@ def fit(
     if settings.relax_method == "arap" and len(garment_tris):
         cotangents = arap.cotangent_weights(rest, garment_tris, garment_edges, n)
     arap_warm = None
+
+    # One tree over the garment's own triangles, asked for by self collision
+    # and then by the probes. It is rebuilt whenever the positions moved in
+    # between, which depenetration usually makes them do, and handed over
+    # when they did not.
+    garment_tree = TreeCache()
 
     attenuation = depen.height_attenuation(
         rest, axis=2,
@@ -310,6 +318,7 @@ def fit(
                 strength=settings.self_strength,
                 pinned=rigid,
                 iterations=settings.self_iterations,
+                cache=garment_tree,
             )
             report.self_pairs = max(report.self_pairs, pairs)
             report.self_corrected += fixed
@@ -334,6 +343,7 @@ def fit(
                     strength=settings.depen_strength,
                     levels=settings.probe_levels,
                     require_face=settings.require_face,
+                    cache=garment_tree,
                 )
                 report.probed_faces = faces
                 report.probes_spent = spent
@@ -345,6 +355,9 @@ def fit(
 
         pos = proposed
         report.iterations = it + 1
+
+    report.tree_builds = garment_tree.builds
+    report.tree_reused = garment_tree.hits
 
     report.max_move = float(np.linalg.norm(pos - rest, axis=1).max()) if n else 0.0
 

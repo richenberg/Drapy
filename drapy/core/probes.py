@@ -60,7 +60,7 @@ from __future__ import annotations
 import numpy as np
 from mathutils import Vector
 
-from .meshdata import build_bvh
+from .meshdata import cached_bvh
 from .project import face_backed
 
 
@@ -103,7 +103,8 @@ def _children(cell):
     return ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
 
 
-def crossing_faces(positions: np.ndarray, tris: np.ndarray, bvh) -> np.ndarray:
+def crossing_faces(positions: np.ndarray, tris: np.ndarray, bvh,
+                   cache=None) -> np.ndarray:
     """Indices of the garment faces the body surface actually passes through.
 
     Exact for the case this module exists for. Two surfaces cannot pass
@@ -121,7 +122,7 @@ def crossing_faces(positions: np.ndarray, tris: np.ndarray, bvh) -> np.ndarray:
     if len(tris) == 0 or len(positions) == 0:
         return np.zeros(0, dtype=np.int64)
 
-    pairs = build_bvh(positions, tris).overlap(bvh)
+    pairs = cached_bvh(cache, positions, tris).overlap(bvh)
     if not pairs:
         return np.zeros(0, dtype=np.int64)
 
@@ -155,6 +156,7 @@ def probe_faces(
     strength: float = 1.0,
     levels: int = 3,
     require_face: bool = True,
+    cache=None,
 ) -> tuple[np.ndarray, int, int]:
     """Push out the faces the body is coming through.
 
@@ -194,7 +196,7 @@ def probe_faces(
     if len(positions) == 0 or len(tris) == 0 or strength <= 0.0 or levels < 0:
         return out, 0, 0
 
-    flagged = crossing_faces(positions, tris, bvh)
+    flagged = crossing_faces(positions, tris, bvh, cache=cache)
     if len(flagged) == 0:
         return out, 0, 0
 

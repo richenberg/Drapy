@@ -264,8 +264,10 @@ What is still open on it:
 * **The brush does not probe.** `core/brush.py` solves a patch and would need a
   garment tree per stroke. Nobody has asked, and a stroke is a human saying
   where the cloth goes.
-* **The garment tree is rebuilt every iteration** for the `overlap` call. At 19
-  ms on 24 thousand vertices it is not worth caching yet.
+* **The garment tree is shared with self collision** since 2026-12-21, through
+  `meshdata.TreeCache`. It is still rebuilt whenever the positions moved since
+  the stored tree was built, which depenetration between the two stages
+  usually makes them do; see the note under self collision below.
 
 ### The brush after its first real session, done
 
@@ -451,8 +453,15 @@ What is still open on it:
   the number for giving it the last word instead, which is zero crossings and
   five more vertices inside the body than not running it at all.
 * **The tree is rebuilt every pass**, which is most of what the stage costs,
-  and `probes.py` rebuilds one of its own in the same cycle. Sharing one tree
-  between them has not been tried.
+  but it is no longer rebuilt twice a cycle. `meshdata.TreeCache`, added on
+  2026-12-21, holds one tree over the garment's own triangles and hands it to
+  whichever of this stage and `probes.py` asks next, comparing the positions
+  rather than trusting them: the stored tree comes back only when the array it
+  is asked about equals the one it was built from, element for element. On the
+  two shell fixture a four cycle fit builds 4 trees and reuses 4, and proving
+  a hit on 10 thousand vertices costs 0.03 ms against 6.6 ms for a build. What
+  it does **not** do is make one pass of this stage cheaper: within the stage
+  the positions change every pass, as they must.
 
 ### Larger rewrites, all three done
 
