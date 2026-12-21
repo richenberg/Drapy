@@ -442,9 +442,13 @@ removes the rest argument as an unnecessary extra.
 
 What is still open on it:
 
-* **Edge against edge is not handled at all.** Two sheets crossing with no
-  vertex of either inside the other, like the bars of a cross, are invisible to
-  this. It is the rarer case in a fitter and it is a real hole.
+* **Edge against edge, done on 2026-12-21.** Two sheets crossing with no vertex
+  of either inside the other, like the bars of a cross, used to be invisible to
+  this stage: `overlap` reported the pair and the corner test had nothing to
+  say about it. Now each reported pair also has its nine edge
+  pairs tested, and a pair goes to the edge test only when the corner test
+  said nothing about it, since running both on one pair overshoots. The
+  crossed bars fixture in `test_selfcol.py` is the case it opens up.
 * **A garment that arrives tangled stays tangled**, because the rest shape is
   where the side is read from and the tangle is in it. Reset the garment is the
   answer, and nothing says so in the interface yet.

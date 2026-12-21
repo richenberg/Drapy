@@ -5,6 +5,32 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, self collision answers edge against edge
+
+The hole the stage shipped with, closed the same day. Two sheets can cross
+with no corner of either inside the other, like the bars of a cross:
+`overlap` reports the pair, every one of the six corners is outside, and the
+stage used to look at it and have nothing to say. Each reported pair now also
+has its nine edge pairs tested, closest point against closest point, with the
+push split half and half between the two edges and handed to their endpoints
+by where along each the contact sits. The side comes from the rest shape
+again, this time as the sign of `(q0 - p0) . (d1 x d2)`, which says which way
+round two edges pass each other.
+
+* **A pair goes to one test or the other, never both.** Running both on the
+  same pair overshoots: on the folded sphere the two together leave 8
+  crossings where the corner test alone reaches zero, and the largest move
+  goes from 0.66 mm to 2.53 mm. Handing the edge test only the pairs the
+  corner test was silent about leaves the sphere bit for bit as it was.
+* On crossed bars the corner test moves **not one vertex in six passes** and
+  the edge test clears them. On the two shell fixture the crossings left go
+  from 334 to 325, for nine more vertices pushed out of the body.
+* New control *Edge against edge* under *Self collision*, on by default, and
+  it only ever looks at what the corner test could not see.
+* `tests/test_selfcol.py` gained the crossed bars fixture and 10 checks, 36 in all,
+  including the closest point routine against a 401 by 401 sweep on 200
+  random segment pairs.
+
 ### 2026-12-21, one garment tree instead of two
 
 `meshdata.TreeCache` holds a single BVH over the garment's own triangles and

@@ -403,6 +403,7 @@ class DR_PT_selfcol(DrapyPanelBase, Panel):
         col.prop(s, "self_thickness")
         col.prop(s, "self_strength")
         col.prop(s, "self_iterations")
+        col.prop(s, "self_edges")
 
 
 class DR_PT_depen(DrapyPanelBase, Panel):

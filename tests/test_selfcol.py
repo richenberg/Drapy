@@ -20,6 +20,11 @@ What is measured here:
   degenerate triangle is not a crash;
 * that it runs inside the pipeline on the fixture that actually produces the
   artifact, two layers of cloth pulled onto one patch of body;
+* **edge against edge**: that two ribbons crossing like the bars of a cross,
+  with no corner of either inside the other, are detected and left untouched
+  by the vertex test and cleared by the edge test, that a fold comes out of a
+  run with the edge test on bit for bit as it came out with it off, and that
+  the closest point routine beats a 401 by 401 sweep on 200 random pairs;
 * what detection costs, which is the bulk of the stage.
 """
 
@@ -90,6 +95,43 @@ def fold(verts, drop=0.10):
     out = verts.copy()
     out[:, 2] = np.abs(out[:, 2]) - drop
     return out
+
+
+def bars(half=0.5, width=0.06, quads=8, shift=0.0625):
+    """Two thin ribbons crossing like the bars of a cross.
+
+    One lies flat along x, the other stands upright along y, and they cross
+    at the origin. Both are shifted by half a quad so that **no corner of
+    either is inside the other**: the flat bar's corners sit well away from
+    the upright one's plane, and the upright one's corners sit `width` above
+    and below the flat one. That is the case the vertex against triangle
+    test cannot see and the edge test exists for.
+
+    Returns `(positions, rest, tris)`, with a rest shape in which the
+    upright bar is lifted clear, so the stage has a side to read.
+    """
+    def ribbon(along, across, offset):
+        verts, tris = [], []
+        for k in range(quads + 1):
+            u = -half + 2.0 * half * k / quads
+            for side in (-1.0, 1.0):
+                p = np.zeros(3)
+                p[along] = u
+                p[across] = side * width
+                verts.append(p + np.asarray(offset))
+        for k in range(quads):
+            a, b, c, d = 2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 3
+            tris.append((a, b, d))
+            tris.append((a, d, c))
+        return np.array(verts), np.array(tris, dtype=np.int32)
+
+    flat, flat_tris = ribbon(0, 1, (shift, 0.0, 0.0))
+    upright, up_tris = ribbon(1, 2, (0.0, shift, 0.0))
+    pos = np.concatenate([flat, upright])
+    tris = np.concatenate([flat_tris, up_tris + len(flat)])
+    rest = pos.copy()
+    rest[len(flat):, 2] += 0.25
+    return pos, rest, tris
 
 
 def wrong_side(positions, rest, tris, thickness, iterations):
@@ -294,7 +336,86 @@ def main():
           "pushed out of the body)")
     check("and nothing came out non finite", bool(np.isfinite(on_pos).all()))
 
-    # 9. what it costs, which is mostly the tree
+    # 9. edge against edge, the crossing with no corner inside anything
+    #
+    # The bars of a cross. `overlap` reports the pair, every corner of both
+    # triangles is outside the other one, and until this test existed the
+    # stage looked at the pair and had nothing to say.
+    bpos, brest, btris = bars()
+    found_bars = selfcol.find_pairs(bpos, btris)
+    check("the crossed bars are detected", len(found_bars) > 0,
+          f"({len(found_bars)} pairs)")
+    check("and they are a real crossing, not a near miss",
+          len(selfcol.find_pairs(brest, btris)) == 0,
+          "(the rest shape has the upright bar lifted clear)")
+
+    vertex_only, _, moved_none = selfcol.resolve(
+        bpos, brest, btris, thickness=0.005, iterations=6, edges=False)
+    check("the vertex test alone cannot touch them",
+          moved_none == 0 and vertex_only is bpos,
+          "(not one vertex moved in six passes)")
+
+    both, _, moved_some = selfcol.resolve(
+        bpos, brest, btris, thickness=0.005, iterations=6, edges=True)
+    left_bars = len(selfcol.find_pairs(both, btris))
+    check("the edge test clears them", left_bars == 0,
+          f"({moved_some} vertices moved, {left_bars} pairs left)")
+    check("and nothing came out non finite", bool(np.isfinite(both).all()))
+
+    # The edge test is given only the pairs the vertex test said nothing
+    # about, and on a fold that is almost none of them. So the fold has to
+    # come out of a run with the edge test on exactly as it came out with it
+    # off: not nearly, exactly. Running both on one pair overshoots, which
+    # is written up in the module docstring, and this is what catches it.
+    with_edges, _, _ = selfcol.resolve(folded, verts, tris,
+                                       thickness=thickness, iterations=6,
+                                       edges=True)
+    without, _, _ = selfcol.resolve(folded, verts, tris,
+                                    thickness=thickness, iterations=6,
+                                    edges=False)
+    check("the fold is untouched by the edge test",
+          np.array_equal(with_edges, without),
+          "(bit for bit over six passes)")
+
+    # The closest point routine against brute force, since everything above
+    # rests on it. 200 random segment pairs, each sampled on a 400 by 400
+    # grid: the parametric answer may not beat the best sample, and may not
+    # be further from the true minimum than the grid spacing allows.
+    rng = np.random.default_rng(4)
+    p0 = rng.normal(size=(200, 3))
+    p1 = p0 + rng.normal(size=(200, 3))
+    q0 = rng.normal(size=(200, 3))
+    q1 = q0 + rng.normal(size=(200, 3))
+    sp, tp, alive = selfcol._closest_segment_points(p0, p1, q0, q1)
+    check("every random segment pair is usable", bool(alive.all()))
+    check("the parameters stay inside the segments",
+          bool(((sp >= 0.0) & (sp <= 1.0) & (tp >= 0.0) & (tp <= 1.0)).all()))
+    got = np.linalg.norm((p0 + sp[:, None] * (p1 - p0))
+                         - (q0 + tp[:, None] * (q1 - q0)), axis=1)
+    grid = np.linspace(0.0, 1.0, 401)
+    best = np.empty(len(p0))
+    for k in range(len(p0)):
+        a = p0[k] + grid[:, None] * (p1[k] - p0[k])
+        b = q0[k] + grid[:, None] * (q1[k] - q0[k])
+        best[k] = np.linalg.norm(a[:, None, :] - b[None, :, :],
+                                 axis=2).min()
+    worse = float((got - best).max())
+    check("and it is at least as close as a 401 by 401 sweep",
+          worse < 1e-9, f"({worse * 1e9:.3f} nm worse at the worst)")
+
+    # Parallel edges have no single closest pair and no side to read. They
+    # are dropped rather than guessed at, and the thing that must not happen
+    # is a division by the zero cross product.
+    par_pos = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 0.0, 0.001],
+                        [0.0, 0.0, 0.0005], [1.0, 0.0, 0.0005],
+                        [0.5, 0.0, 0.0015]])
+    par_tris = np.array([[0, 1, 2], [3, 4, 5]], dtype=np.int32)
+    out, _, _ = selfcol.resolve(par_pos, par_pos, par_tris, thickness=0.002,
+                                iterations=2, edges=True)
+    check("two parallel sheets are not a division by zero",
+          bool(np.isfinite(out).all()))
+
+    # 10. what it costs, which is mostly the tree
     big, _, btris = ball(0.40, rings=90, segs=120)
     bfolded = fold(big)
     t = time.perf_counter()

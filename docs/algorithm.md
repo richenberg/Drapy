@@ -434,17 +434,48 @@ the triangle's three corners take the opposite half of the move distributed
 barycentrically, corner `k` taking `b_k / (b . b)` of it, exactly as in
 `probes.py`, so the point under the corner moves the whole way and no further.
 
-**Edge against edge is not handled.** Two sheets can cross with no vertex of
-either inside the other, like the bars of a cross. That is the honest limit of
-this stage, and it is the rarer case in a fitter, where interpenetration comes
-from two layers being pressed flat onto one patch of body and the vertices of
-both ending up well inside each other.
-
 Corrections are **averaged**, not maxed, which is the opposite of `probes.py`.
 There every correction is the same demand, "at least this far out of the body",
 so over-serving one is free and the largest wins. Here two folds can want one
 vertex pushed in two different directions, and the larger would answer one and
 abandon the other for good.
+
+### And edge against edge, for what the corners cannot see
+
+Two sheets can cross with no corner of either inside the other, like the bars
+of a cross. `overlap` reports the pair, the test above looks at all six corners
+and finds every one of them outside, and until 2026-12-21 that was the end of
+it: the stage knew about the crossing and had nothing to say.
+
+So each reported pair also has its nine edge pairs tested, closest point
+against closest point, by Ericson's segment to segment routine written as
+numpy. The push runs along the line joining the two closest points, splits half
+and half between the two edges, and each edge hands its half to its two
+endpoints weighted by where along it the contact sits, `1 - s` and `s` over
+`(1 - s)^2 + s^2`, which is the same rule as the barycentric split above and
+for the same reason. The side comes from the rest shape again, with the sign of
+`(q0 - p0) . (d1 x d2)` in place of the sign against a plane: it says which way
+round two edges pass each other, and a pair whose sign has flipped has crossed.
+Parallel pairs have no such sign and are dropped; two parallel sheets that are
+genuinely too close are a vertex against triangle case anyway.
+
+**Each pair is given to one test or the other, never both.** Where a corner is
+inside the other triangle the vertex correction is the better conditioned one,
+and running both on the same pair overshoots:
+
+| On the folded sphere, six passes | Pairs left | Largest move |
+|---|---|---|
+| vertex test alone | 0 | 0.66 mm |
+| both tests on every pair | 8 | 2.53 mm |
+| edge test only where the vertex test was silent | 0 | 0.66 mm |
+
+The last row is what ships. On a fold almost every pair is spoken for by the
+corners, so the edge test is handed very little and costs accordingly; on the
+crossed bars it is handed everything, and it clears them where the vertex test
+moves not one vertex in six passes. On the two shell pipeline fixture, where
+the fit itself creates 456 crossings, the stage leaves 334 with the edge test
+off and 325 with it on, for nine more vertices pushed out of the body. The
+control is *Edge against edge*, on by default.
 
 ### Which side is the right side: the rest shape says
 

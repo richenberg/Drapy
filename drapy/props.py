@@ -298,6 +298,19 @@ class DrapySettings(PropertyGroup):
         ),
         default=1, min=1, max=8,
     )
+    self_edges: BoolProperty(
+        name="Edge against edge",
+        description=(
+            "Also separate two layers that cross with no corner of either "
+            "inside the other, like the bars of a cross. The main test asks "
+            "whether a corner is inside the other layer, and across a "
+            "crossing of that shape the answer is no for every corner of "
+            "both. ON: it only ever looks at the crossings the main test "
+            "could not see, so it costs almost nothing and changes nothing "
+            "elsewhere"
+        ),
+        default=True,
+    )
 
     # ---------------------------------------------------------- relaxation
     relax_method: EnumProperty(

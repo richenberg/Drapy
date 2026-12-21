@@ -763,6 +763,7 @@ class DR_OT_fit(Operator):
                     self_thickness=s.self_thickness,
                     self_strength=s.self_strength,
                     self_iterations=s.self_iterations,
+                    self_edges=s.self_edges,
                     depenetrate=s.depenetrate,
                     depen_margin=s.depen_margin,
                     depen_strength=s.depen_strength,

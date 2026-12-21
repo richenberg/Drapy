@@ -88,6 +88,7 @@ class FitSettings:
     self_thickness: float = 0.002
     self_strength: float = 1.0
     self_iterations: int = 1
+    self_edges: bool = True
 
     # Depenetration
     depenetrate: bool = True
@@ -318,6 +319,7 @@ def fit(
                 strength=settings.self_strength,
                 pinned=rigid,
                 iterations=settings.self_iterations,
+                edges=settings.self_edges,
                 cache=garment_tree,
             )
             report.self_pairs = max(report.self_pairs, pairs)
