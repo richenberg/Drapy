@@ -32,7 +32,7 @@ ok=0; total=0; bad=""
 for t in $CLEAN; do
   total=$((total + 1))
   out=$("$BLENDER" --background --factory-startup --python "$t.py" 2>&1); code=$?
-  fails=$(printf '%s' "$out" | grep -cE '^  (FALHA|FAIL)')
+  fails=$(printf '%s' "$out" | grep -cE '^  FAIL')
   if [ "$code" = 0 ] && [ "$fails" = 0 ]; then
     ok=$((ok + 1)); echo "  pass  $t"
   else
@@ -45,7 +45,7 @@ done
 for t in $INSTALLED; do
   total=$((total + 1))
   out=$("$BLENDER" --background --python "$t.py" 2>&1)
-  if [ "$(printf '%s' "$out" | grep -cE 'FALHA|FALHOU|FAIL')" = 0 ]; then
+  if [ "$(printf '%s' "$out" | grep -cE 'FAIL')" = 0 ]; then
     ok=$((ok + 1)); echo "  pass  $t"
   else
     bad="$bad $t"; echo "  FAIL  $t"
@@ -54,7 +54,7 @@ done
 
 total=$((total + 1))
 out=$("$BLENDER" --background --factory-startup --python test_perf.py 2>&1)
-if printf '%s' "$out" | grep -q PERF_FIM; then
+if printf '%s' "$out" | grep -q PERF_END; then
   ok=$((ok + 1)); echo "  pass  test_perf"
 else
   bad="$bad test_perf"; echo "  FAIL  test_perf"

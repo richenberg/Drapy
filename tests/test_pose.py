@@ -22,7 +22,7 @@ FAILS = []
 
 
 def check(name, ok, detail=""):
-    print(("  OK   " if ok else "  FALHA") + f" {name} {detail}")
+    print(("  OK   " if ok else "  FAIL ") + f" {name} {detail}")
     if not ok:
         FAILS.append(name)
 
@@ -265,6 +265,6 @@ check("sem a correção algum vértice é deformado duas vezes",
       far_posed > far_rest * 2.0,
       f"(pior vértice {far_posed*100:.1f} cm vs {far_rest*100:.1f} cm)")
 
-print("\n=== RESULTADO ===")
-print("FALHARAM: " + ", ".join(FAILS) if FAILS else "TODOS OS TESTES PASSARAM")
-print("=== FIM ===")
+print("\n=== RESULT ===")
+print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")
+print("=== END ===")

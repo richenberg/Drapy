@@ -69,7 +69,7 @@ The tests find the addon from their own location, so the repo can live anywhere.
 | `test_ui.py` | Draws the panels in 128 combinations against a stand-in layout. A broken panel showed up in no other test: the addon registered, the operators ran, the suite stayed green, and the user got an `AttributeError` where the panel should be. |
 | `test_ops.py` | The operators through `bpy.ops`, with the addon installed. |
 | `test_install.py` | Smoke test of the installed addon. It enables, registers 11 panels and 12 operators, `scene.drapy` exists, `fit` plus `transfer_weights` run end to end, and the legacy `MT_Bust` group is recognised. |
-| `test_perf.py` | Timing. Prints `PERF_FIM` on success. Treat its absolute numbers with suspicion, see below. |
+| `test_perf.py` | Timing. Prints `PERF_END` on success. Treat its absolute numbers with suspicion, see below. |
 
 ## Writing a new fixture
 

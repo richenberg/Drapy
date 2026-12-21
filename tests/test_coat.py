@@ -24,7 +24,7 @@ FAILS = []
 
 
 def check(name, ok, detail=""):
-    print(("  OK   " if ok else "  FALHA") + f" {name} {detail}")
+    print(("  OK   " if ok else "  FAIL ") + f" {name} {detail}")
     if not ok:
         FAILS.append(name)
 
@@ -214,6 +214,6 @@ hem1 = float(np.nanmean(d1[hem]))
 check("barra manteve o caimento", hem1 > hem0 * 0.8,
       f"({hem0:.3f} -> {hem1:.3f} m)")
 
-print("\n=== RESULTADO ===")
-print("FALHARAM: " + ", ".join(FAILS) if FAILS else "TODOS OS TESTES PASSARAM")
-print("=== FIM ===")
+print("\n=== RESULT ===")
+print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")
+print("=== END ===")

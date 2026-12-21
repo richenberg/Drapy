@@ -67,7 +67,7 @@ INNER = 0.08
 
 
 def check(name, ok, detail=""):
-    print(("  OK   " if ok else "  FALHA") + f" {name} {detail}")
+    print(("  OK   " if ok else "  FAIL ") + f" {name} {detail}")
     if not ok:
         FAILS.append(name)
 
@@ -92,7 +92,7 @@ def main():
     ):
         check("a banda existe em FitSettings", False,
               "(sem stretch_min/stretch_max/stretch_inner — Passo 1 não implementado)")
-        print("\nFALHAS:", ", ".join(FAILS))
+        print("\nFAILS:", ", ".join(FAILS))
         sys.exit(1)
 
     body, garment = test_bust.build()
@@ -182,7 +182,7 @@ def main():
 
     print()
     if FAILS:
-        print("FALHAS:", ", ".join(FAILS))
+        print("FAILS:", ", ".join(FAILS))
         sys.exit(1)
     print("test_band.py: tudo certo")
 

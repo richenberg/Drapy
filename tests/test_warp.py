@@ -1,11 +1,12 @@
-"""Regressão: rig cuja pose de DESCANSO já é A-pose, roupa em T-pose.
+"""Regression: a rig whose REST pose is already an A-pose, garment in T-pose.
 
-É o caso real do usuário. Aqui a opção "pose de descanso" não ajuda em nada:
-o descanso é justamente onde o corpo já está. O descompasso está na malha.
+This is the user's real case. The "work in rest pose" option buys nothing
+here: the rest pose is exactly where the body already is. The mismatch is in
+the mesh.
 
-O caminho testado aqui é o inverso: posar o corpo temporariamente na pose da
-roupa, vestir, e gravar o resultado de volta na pose de descanso — o passo que
-falta num quick rig feito à mão.
+The path tested here is the other way round: pose the body temporarily into
+the garment's pose, dress it, and write the result back into the rest pose.
+That last step is the one a hand made quick rig is missing.
 """
 
 import sys
@@ -23,17 +24,17 @@ A_POSE_DEG = 40.0
 
 
 def check(name, ok, detail=""):
-    print(("  OK   " if ok else "  FALHA") + f" {name} {detail}")
+    print(("  OK   " if ok else "  FAIL ") + f" {name} {detail}")
     if not ok:
         FAILS.append(name)
 
 
 def tube(p0, p1, radius, rings, segments, name="Tube"):
-    """Tubo entre dois pontos, com anéis ao longo do comprimento.
+    """A tube between two points, with rings along its length.
 
-    Anéis intermediários são obrigatórios: um cilindro do Blender só tem os
-    dois das pontas, e a interpolação baricêntrica entre eles misturaria os
-    pesos ao longo do membro inteiro.
+    The rings in between are not optional: a Blender cylinder has only the
+    two at the ends, and barycentric interpolation between those two would
+    mix the weights along the whole limb.
     """
     p0, p1 = Vector(p0), Vector(p1)
     axis = (p1 - p0).normalized()
@@ -71,10 +72,10 @@ ELBOW_END = SHOULDER + A_DIR * 0.63
 
 
 def build():
-    """Corpo e rig com DESCANSO em A-pose; roupa tubular em T-pose."""
+    """Body and rig whose REST is an A-pose; a tube garment in T-pose."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    # --- esqueleto: o descanso já é A-pose ---
+    # --- skeleton: the rest pose is already an A-pose ---
     arm_data = bpy.data.armatures.new("Arm")
     arm = bpy.data.objects.new("Arm", arm_data)
     bpy.context.collection.objects.link(arm)
@@ -87,7 +88,7 @@ def build():
     upper.parent = spine
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # --- corpo: tronco achatado + braço caído, igual ao descanso ---
+    # --- body: a flattened torso plus a lowered arm, as at rest ---
     bpy.ops.mesh.primitive_cube_add()
     body = bpy.context.active_object
     body.name = "Body"
@@ -126,7 +127,7 @@ def build():
     mod = body.modifiers.new(name="Armature", type="ARMATURE")
     mod.object = arm
 
-    # --- roupa: manga HORIZONTAL (T-pose), fora do braço caído ---
+    # --- garment: a HORIZONTAL sleeve (T-pose), clear of the lowered arm ---
     g = tube((0.23, 0, 0.5), (0.69, 0, 0.5), radius=0.075, rings=7,
              segments=16, name="Garment")
     return body, g, arm
@@ -155,7 +156,7 @@ def gap_to_body(body, garment):
 
 
 def far_end_z(obj, from_mesh=True):
-    """Altura média da ponta distante da manga."""
+    """Mean height of the far end of the sleeve."""
     if from_mesh:
         pts = meshdata.transform_points(meshdata.read_vertices(obj.data),
                                         meshdata.matrix_to_np(obj.matrix_world))
@@ -165,10 +166,10 @@ def far_end_z(obj, from_mesh=True):
     return float(far[:, 2].mean())
 
 
-print("=== REGRESSÃO: DESCANSO EM A-POSE, ROUPA EM T-POSE ===")
+print("=== REGRESSION: REST IN A-POSE, GARMENT IN T-POSE ===")
 drapy.register()
 
-# --------------------------------------------------- a matemática, isolada
+# ------------------------------------------------------ the maths, on its own
 rng = np.random.default_rng(7)
 v = rng.normal(size=(50, 3))
 mats = np.stack([np.array(Matrix.Rotation(0.4, 4, "Y")),
@@ -176,11 +177,11 @@ mats = np.stack([np.array(Matrix.Rotation(0.4, 4, "Y")),
 w = rng.random((50, 2))
 blended, valid = posewarp.blend(w, mats)
 back, skipped = posewarp.unskin(posewarp.skin(v, blended, valid), blended, valid)
-check("unskin desfaz skin exatamente",
+check("unskin undoes skin exactly",
       bool(valid.all()) and skipped == 0 and np.abs(back - v).max() < 1e-9,
-      f"(erro {np.abs(back - v).max():.2e})")
+      f"(error {np.abs(back - v).max():.2e})")
 
-# ------------------------------------------------------------- o caso real
+# -------------------------------------------------------- the real case
 body, g, arm = build()
 s = bpy.context.scene.drapy
 s.body, s.garment = body, g
@@ -191,57 +192,58 @@ s.iterations = 4
 s.weight_search = 0.5
 s.use_evaluated_body = True
 
-check("o rig está em descanso (nada posado)",
+check("the rig is at rest (nothing posed)",
       not drapy.ops.is_posed(arm))
 gap0, far0 = gap_to_body(body, g)
-print(f"antes: manga a {gap0*100:.1f} cm da pele (pior {far0*100:.1f} cm), "
-      f"ponta da manga em z={far_end_z(g):.3f}")
-check("a manga começa longe do braço caído", far0 > 0.15,
-      f"(pior vértice {far0*100:.1f} cm)")
+print(f"before: sleeve {gap0*100:.1f} cm off the skin (worst "
+      f"{far0*100:.1f} cm), sleeve end at z={far_end_z(g):.3f}")
+check("the sleeve starts far from the lowered arm", far0 > 0.15,
+      f"(worst vertex {far0*100:.1f} cm)")
 
-# --- 1. levar o corpo até a roupa ---
+# --- 1. bring the body to the garment ---
 s.pose_angle = 0.0
 res = bpy.ops.drapy.pose_arms()
-check("posar braços executou", res == {"FINISHED"}, f"({res})")
-check("a pose anterior foi guardada", bool(s.temp_pose))
-check("só o osso do braço foi detectado",
+check("posing the arms ran", res == {"FINISHED"}, f"({res})")
+check("the previous pose was stored", bool(s.temp_pose))
+check("only the arm bone was found",
       abs(arm.pose.bones["ArmR"].matrix_basis.to_quaternion().angle
           - np.deg2rad(A_POSE_DEG)) < 1e-3
       and arm.pose.bones["Spine"].matrix_basis == Matrix.Identity(4),
-      f"(ArmR girou {np.rad2deg(arm.pose.bones['ArmR'].matrix_basis.to_quaternion().angle):.1f}°)")
+      f"(ArmR turned {np.rad2deg(arm.pose.bones['ArmR'].matrix_basis.to_quaternion().angle):.1f} degrees)")
 
 bpy.context.view_layer.update()
 bpos, _ = evaluated(body)
 tip = bpos[bpos[:, 0] > 0.60]
-print(f"corpo na pose temporária: ponta do braço em z={tip[:, 2].mean():.3f} "
+print(f"body in the temporary pose: arm end at z={tip[:, 2].mean():.3f} "
       f"(T-pose = 0.500)")
-check("o braço subiu até a horizontal", abs(tip[:, 2].mean() - 0.5) < 0.02,
+check("the arm came up to the horizontal", abs(tip[:, 2].mean() - 0.5) < 0.02,
       f"(z={tip[:, 2].mean():.3f})")
 
 gap1, far1 = gap_to_body(body, g)
-print(f"na pose temporária: manga a {gap1*100:.1f} cm da pele "
-      f"(pior {far1*100:.1f} cm)")
-check("agora a manga encosta no braço", far1 < 0.05,
-      f"(pior vértice {far1*100:.1f} cm)")
+print(f"in the temporary pose: sleeve {gap1*100:.1f} cm off the skin "
+      f"(worst {far1*100:.1f} cm)")
+check("now the sleeve touches the arm", far1 < 0.05,
+      f"(worst vertex {far1*100:.1f} cm)")
 
-# --- 2. vestir: ajustar + pesos + gravar no descanso ---
+# --- 2. dress: fit, weights, and write back into the rest pose ---
 res = bpy.ops.drapy.dress()
-check("vestir executou", res == {"FINISHED"}, f"({res})")
+check("dressing ran", res == {"FINISHED"}, f"({res})")
 
-check("o esqueleto voltou ao descanso",
+check("the skeleton went back to rest",
       not drapy.ops.is_posed(arm))
-check("a pose guardada foi consumida", not s.temp_pose)
+check("the stored pose was consumed", not s.temp_pose)
 
 z_mesh = far_end_z(g, from_mesh=True)
-print(f"depois: malha guardada com a ponta em z={z_mesh:.3f} "
-      f"(A-pose esperada ≈ {0.5 - 0.57 * np.sin(np.deg2rad(A_POSE_DEG)):.3f})")
-check("a MALHA guardada está em A-pose, não em T-pose", z_mesh < 0.25,
+print(f"after: stored mesh with its end at z={z_mesh:.3f} "
+      f"(A-pose expected around "
+      f"{0.5 - 0.57 * np.sin(np.deg2rad(A_POSE_DEG)):.3f})")
+check("the stored MESH is in the A-pose, not the T-pose", z_mesh < 0.25,
       f"(z={z_mesh:.3f})")
 
 gap2, far2 = gap_to_body(body, g)
-print(f"depois: manga a {gap2*100:.1f} cm da pele (pior {far2*100:.1f} cm)")
-check("a manga veste o braço caído", far2 < 0.06,
-      f"(pior vértice {far2*100:.1f} cm)")
+print(f"after: sleeve {gap2*100:.1f} cm off the skin (worst {far2*100:.1f} cm)")
+check("the sleeve dresses the lowered arm", far2 < 0.06,
+      f"(worst vertex {far2*100:.1f} cm)")
 
 share = 0.0
 vg = g.vertex_groups.get("ArmR")
@@ -252,17 +254,18 @@ if vg is not None:
         got = sum(x.weight for x in v.groups if x.group == vg.index)
         vals.append(got / total if total > 1e-9 else 0.0)
     share = float(np.mean(vals))
-print(f"depois: peso no osso do braço = {share*100:.0f}%")
-check("a manga herdou os pesos do BRAÇO", share > 0.85, f"({share*100:.0f}%)")
+print(f"after: weight on the arm bone = {share*100:.0f}%")
+check("the sleeve inherited the ARM's weights", share > 0.85,
+      f"({share*100:.0f}%)")
 
-# --- 3. ida e volta: posar de novo devolve a manga à horizontal ---
+# --- 3. round trip: posing again brings the sleeve back to horizontal ---
 s.pose_angle = 0.0
 bpy.ops.drapy.pose_arms()
 z_back = far_end_z(g, from_mesh=False)
-print(f"reposto em T-pose: ponta da manga em z={z_back:.3f}")
-check("a manga acompanha o braço de volta", abs(z_back - 0.5) < 0.04,
+print(f"put back in the T-pose: sleeve end at z={z_back:.3f}")
+check("the sleeve follows the arm back", abs(z_back - 0.5) < 0.04,
       f"(z={z_back:.3f})")
 
-print("\n=== RESULTADO ===")
-print("FALHARAM: " + ", ".join(FAILS) if FAILS else "TODOS OS TESTES PASSARAM")
-print("=== FIM ===")
+print("\n=== RESULT ===")
+print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")
+print("=== END ===")

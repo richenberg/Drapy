@@ -25,7 +25,7 @@ FAILS = []
 
 
 def check(name, ok, detail=""):
-    print(("  OK   " if ok else "  FALHA") + f" {name} {detail}")
+    print(("  OK   " if ok else "  FAIL ") + f" {name} {detail}")
     if not ok:
         FAILS.append(name)
 
@@ -317,7 +317,7 @@ def main():
 
     print()
     if FAILS:
-        print("FALHAS:", ", ".join(FAILS))
+        print("FAILS:", ", ".join(FAILS))
         sys.exit(1)
     print("test_marker.py: tudo certo")
 

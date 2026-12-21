@@ -42,7 +42,7 @@ FAILS = []
 
 
 def check(name, ok, detail=""):
-    print(("  OK   " if ok else "  FALHA") + f" {name} {detail}")
+    print(("  OK   " if ok else "  FAIL ") + f" {name} {detail}")
     if not ok:
         FAILS.append(name)
 
@@ -267,9 +267,9 @@ def main():
           bool(np.all(np.isfinite(on))) and 0.5 < ratio.min() and ratio.max() < 2.0,
           f"(razão {ratio.min():.2f}..{ratio.max():.2f})")
 
-    print("\n=== RESULTADO ===")
-    print("FALHARAM: " + ", ".join(FAILS) if FAILS else "TODOS OS TESTES PASSARAM")
-    print("=== FIM ===")
+    print("\n=== RESULT ===")
+    print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")
+    print("=== END ===")
 
 
 main()

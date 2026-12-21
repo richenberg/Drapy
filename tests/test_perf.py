@@ -1,4 +1,4 @@
-"""Mede o desempenho em malhas de tamanho realista."""
+"""Measures performance on meshes of a realistic size."""
 
 import sys
 import time
@@ -56,7 +56,7 @@ for body_rings, garment_rings in ((60, 60), (110, 110)):
     bpy.ops.drapy.transfer_weights()
     t_w = time.perf_counter() - t0
 
-    print(f"PERF corpo={nb:>6} roupa={ng:>6} | ajuste(6 iter)={t_fit:6.2f}s "
-          f"| pesos={t_w:6.2f}s | por iteração={t_fit/6:5.2f}s")
+    print(f"PERF body={nb:>6} garment={ng:>6} | fit(6 iter)={t_fit:6.2f}s "
+          f"| weights={t_w:6.2f}s | per iteration={t_fit/6:5.2f}s")
 
-print("PERF_FIM")
+print("PERF_END")

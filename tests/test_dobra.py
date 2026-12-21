@@ -66,7 +66,7 @@ FAILS = []
 
 
 def check(name, ok, detail=""):
-    print(("  OK   " if ok else "  FALHA") + f" {name} {detail}")
+    print(("  OK   " if ok else "  FAIL ") + f" {name} {detail}")
     if not ok:
         FAILS.append(name)
 
@@ -94,7 +94,7 @@ def main():
     if "limit_fold" not in pipeline.FitSettings.__dataclass_fields__:
         check("o limite de dobra existe em FitSettings", False,
               "(sem limit_fold — Passo 2b não implementado)")
-        print("\nFALHAS:", ", ".join(FAILS))
+        print("\nFAILS:", ", ".join(FAILS))
         sys.exit(1)
 
     body, garment = test_bust.build()
@@ -206,7 +206,7 @@ def main():
 
     print()
     if FAILS:
-        print("FALHAS:", ", ".join(FAILS))
+        print("FAILS:", ", ".join(FAILS))
         sys.exit(1)
     print("test_dobra.py: tudo certo")
 
