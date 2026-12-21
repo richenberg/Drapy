@@ -43,9 +43,28 @@ class BrushSettings:
 
     The defaults mirror `pipeline.FitSettings` so a stroke lands the cloth in
     the same place the full fit would, with two deliberate differences:
-    `relax_iterations` is 1, because a stroke runs once per frame and settles
-    over several frames rather than converging in one, and `rings` exists at
-    all, which the full fit has no use for.
+    `rings` exists at all, which the full fit has no use for, and
+    `relax_iterations` is 3 rather than the full fit's count, because a
+    stroke settles over several frames instead of converging in one.
+
+    It was 1, and 1 was too few. A stroke sliding over a curved body builds
+    up a fold that one Jacobi pass per event cannot keep ahead of, and the
+    fold ends as cloth turned inside out: a patch of red in Blender's face
+    orientation overlay, which is how the first user of the brush found it.
+    Measured on the sphere fixture, counting faces whose normal ends up
+    pointing back at the body:
+
+    | Gesture | 1 | 2 | 3 | 4 |
+    |---|---|---|---|---|
+    | 40 events of 1.2 cm, diagonal | 4 | 2 | **0** | 0 |
+    | 40 events of 1.2 cm, tangential | 2 | **0** | 0 | 0 |
+    | 20 events of 4 cm, fast | 14 | 6 | 4 | 2 |
+
+    Three costs 0.7 ms an event more than one, 6.1 ms against 6.8 ms on 8066
+    vertices, which is nothing against the frame it has. Four buys almost
+    nothing on top. Faster than the solver is still faster than the solver:
+    the 4 cm row is what a hand flinging across the screen looks like, and
+    what cleans that up is the fold guard in `stroke`, not more iterations.
     """
 
     radius: float = 0.06        # metres, the brush itself
@@ -56,8 +75,16 @@ class BrushSettings:
     step: float = 0.6
     guided_rays: bool = True
     require_face: bool = True
+    # How hard the patch is pulled back onto the body. 0 leaves the cloth
+    # wherever the hand left it, 1 takes it down to the minimum clearance.
+    # During the drag it is 0, always: the cloth has to follow the cursor or
+    # the gesture does not read as a drag. On release `settle` is called with
+    # `settle_tighten` instead, which is what makes the stroke a fit and not
+    # a free deformation.
+    tighten: float = 0.0
+    settle_tighten: float = 1.0
     # Relaxation
-    relax_iterations: int = 1
+    relax_iterations: int = 3
     stretch_stiffness: float = 0.5
     bend_stiffness: float = 0.15
     stretch_min: float = 0.95
@@ -93,6 +120,63 @@ def drag(positions: np.ndarray, center, radius: float, delta) -> np.ndarray:
     w = brush_weights(positions, center, radius)
     d = np.asarray(delta, dtype=np.float64).reshape(3)
     return positions + w[:, None] * d
+
+
+def mirror_matrix(matrix: np.ndarray) -> np.ndarray:
+    """A world space reflection through the object's own local YZ plane.
+
+    The plane has to be the garment's and not the world's: a character that
+    was modelled off the origin, or parented at an angle, still has a left and
+    a right, and they are its own. `matrix` is the garment's `matrix_world`.
+    """
+    flip = np.eye(4, dtype=np.float64)
+    flip[0, 0] = -1.0
+    m = np.asarray(matrix, dtype=np.float64)
+    return m @ flip @ np.linalg.inv(m)
+
+
+def mirror_stroke(mirror: np.ndarray, center, delta):
+    """The mirrored twin of one stroke: `(center, delta)` through `mirror`.
+
+    The centre is a point and takes the translation, the delta is a direction
+    and does not. Getting that the wrong way round puts the mirrored brush at
+    the far side of the scene, which is how this was first written.
+    """
+    m = np.asarray(mirror, dtype=np.float64)
+    c = np.asarray(center, dtype=np.float64).reshape(3)
+    d = np.asarray(delta, dtype=np.float64).reshape(3)
+    c2 = m[:3, :3] @ c + m[:3, 3]
+    d2 = m[:3, :3] @ d
+    return c2, d2
+
+
+def drag_steps(delta, radius: float, limit: int = 16) -> int:
+    """How many pieces one mouse move has to be broken into.
+
+    The falloff is a smoothstep over the radius, so the steepest part of it
+    rises at `1.5 / radius`. Move the brush sideways by `d` in one go and the
+    cloth there is sheared by `1.5 * d / radius`: at `d = radius / 1.5` the
+    triangles under that part of the falloff are squashed flat, and past it
+    they turn inside out. The first person to use the brush saw exactly that,
+    as red patches in the face orientation overlay.
+
+    Measured on the sphere fixture with a 6 cm radius, a single tangential
+    drag: 3 cm flips nothing, 5 cm flips 2 triangles, 8 cm flips 8. The
+    theoretical limit, 6 / 1.5 = 4 cm, sits where the measurement does.
+
+    A hand moving fast past a frame or two of solver easily covers that, so
+    the move is split instead of clamped: clamping would make the cloth stop
+    following the cursor, and the whole point of the drag is that it follows.
+    A quarter of the radius per piece leaves a wide margin.
+
+    `limit` is there for the pathological jump: a cursor warped across the
+    screen, or a stroke that started before a zoom. Sixteen pieces of a 6 cm
+    radius is a 24 cm drag in one event, and nobody is owed more than that.
+    """
+    travel = float(np.linalg.norm(np.asarray(delta, dtype=np.float64)))
+    if radius <= 0.0 or travel <= 0.0:
+        return 1
+    return int(min(limit, max(1, np.ceil(travel / (0.25 * radius)))))
 
 
 def grow(mask: np.ndarray, topo: Topology, steps: int) -> np.ndarray:
@@ -162,6 +246,7 @@ def settle(
     halo: np.ndarray,
     settings: BrushSettings,
     iterations: int = 1,
+    tighten: float | None = None,
 ) -> tuple[np.ndarray, int]:
     """Run projection, relaxation and depenetration over the patch only.
 
@@ -173,6 +258,8 @@ def settle(
     out = positions.copy()
     if len(out) == 0 or not core.any():
         return out, 0
+
+    pull_in = settings.tighten if tighten is None else float(tighten)
 
     keep = core | halo
     idx = np.flatnonzero(keep)
@@ -212,7 +299,7 @@ def settle(
             sub_pos, bvh,
             min_offset=settings.offset,
             max_distance=settings.max_distance,
-            tighten=0.0,
+            tighten=pull_in,
             normals=guides,
             require_face=settings.require_face,
         )
@@ -273,6 +360,8 @@ def stroke(
     delta,
     settings: BrushSettings,
     iterations: int = 1,
+    mirror: np.ndarray | None = None,
+    tighten: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """One brush event: drag the patch, then settle it.
 
@@ -280,15 +369,68 @@ def stroke(
     per mouse move with the drag delta, and once more on mouse release with a
     larger `iterations` so the cloth has a chance to come to rest.
 
+    `mirror` is a world space reflection matrix from `mirror_matrix`, or
+    `None`. With one, the stroke is applied on both sides at once and both
+    patches settle in the same solve, so the seam between them is solved and
+    not stitched together afterwards.
+
     The BVH, the topology and the rest positions are all built once in `invoke`
     and passed in. Rebuilding the body BVH per event is the expensive mistake
     available here.
     """
-    core, halo = patch(positions, topo, center, settings.radius, settings.rings)
+    strokes = [(np.asarray(center, dtype=np.float64).reshape(3),
+                np.asarray(delta, dtype=np.float64).reshape(3))]
+    if mirror is not None:
+        strokes.append(mirror_stroke(mirror, center, delta))
+
+    steps = drag_steps(delta, settings.radius)
+
+    core = np.zeros(len(positions), dtype=bool)
+    halo = np.zeros(len(positions), dtype=bool)
+    pulled = positions.copy()
+
+    # The brush travels with the hand rather than jumping to the end of the
+    # move. Each piece of the move is small enough that the falloff cannot
+    # fold a triangle, and the patch is the union of everything the brush
+    # swept over, not just where it started.
+    #
+    # The two drags of a mirrored stroke add up rather than one winning. On
+    # the centre line both brushes reach the same vertex and the mirrored x
+    # components cancel, which is the whole point: a symmetric pull leaves
+    # the seam on the seam.
+    for _ in range(steps):
+        for i, (c, d) in enumerate(strokes):
+            sub = d / steps
+            c_core, c_halo = patch(positions, topo, c, settings.radius,
+                                   settings.rings)
+            core |= c_core
+            halo |= c_halo
+            # The weight comes from where the cloth is NOW: fabric that has
+            # already followed the brush this far has to keep following it.
+            w = brush_weights(pulled, c, settings.radius)
+            pulled = pulled + w[:, None] * sub
+            strokes[i] = (c + sub, d)
+
+    halo &= ~core
     if not core.any():
         return positions.copy(), core, 0
 
-    pulled = drag(positions, center, settings.radius, delta)
+    # The guard against a single event that moves too far to be repaired.
+    # Sub-stepping keeps the falloff from folding the cloth as it travels,
+    # and more relaxation keeps a long stroke from building a fold, but a
+    # cursor warped across the screen in one event still arrives as a jump,
+    # and a jump can land a triangle on the far side of its own neighbours.
+    # `relax.unflip` bisects that part of the step back.
+    #
+    # Only the triangles of the patch are checked, so the cost follows the
+    # brush and not the mesh. Checked against the start of the whole event
+    # and not against the last sub-step: each sub-step is innocent on its
+    # own, which is exactly how the fold gets in.
+    if len(tris):
+        patch_tris = tris[core[tris].any(axis=1)]
+        if len(patch_tris):
+            pulled = relax.unflip(positions, pulled, patch_tris)
+
     # Only the core takes the drag. The halo is the pinned boundary, and the
     # smoothstep already goes to zero before the radius ends, so in practice
     # this clips nothing; it matters when rings is 0 and the radius reaches
@@ -297,6 +439,6 @@ def stroke(
 
     settled, moved = settle(
         pulled, rest, tris, edges, topo, bvh, core, halo, settings,
-        iterations=iterations,
+        iterations=iterations, tighten=tighten,
     )
     return settled, core, moved

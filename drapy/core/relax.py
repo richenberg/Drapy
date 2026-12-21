@@ -32,7 +32,7 @@ def _face_normals(pos: np.ndarray, tris: np.ndarray) -> np.ndarray:
                     pos[tris[:, 2]] - pos[tris[:, 0]])
 
 
-def _unflip(prev: np.ndarray, new: np.ndarray, tris: np.ndarray) -> np.ndarray:
+def unflip(prev: np.ndarray, new: np.ndarray, tris: np.ndarray) -> np.ndarray:
     """Desfaz, por bisseção, a parte do passo que inverteu algum triângulo.
 
     Dividir as correções de Jacobi pela valência mantém o solver estável no
@@ -109,7 +109,7 @@ def relax(
     `test_band.py` mede a configuração "mola dura" contra a banda.
 
     `limit_fold` (precisa de `tris`) impede que um passo inverta triângulo —
-    veja `_unflip`. Desligado por padrão **nesta função** para não mudar o
+    veja `unflip`. Desligado por padrão **nesta função** para não mudar o
     comportamento de quem a chama sem saber; o `pipeline` liga.
     """
     pos = positions.copy()
@@ -221,6 +221,6 @@ def relax(
         # e desfazer no meio do caminho seria cobrar por um defeito que não
         # chegou a existir.
         if fold_guard:
-            pos = _unflip(before, pos, tris)
+            pos = unflip(before, pos, tris)
 
     return pos

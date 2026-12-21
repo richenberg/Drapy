@@ -6,6 +6,7 @@ import math
 import time
 from contextlib import contextmanager
 
+import blf
 import bpy
 import gpu
 import numpy as np
@@ -1458,7 +1459,9 @@ def _brush_settings(s) -> brush.BrushSettings:
         step=s.step,
         guided_rays=s.guided_rays,
         require_face=s.require_face,
-        relax_iterations=1,
+        # Not the panel's count and not 1: see BrushSettings. Three is what
+        # keeps a stroke from leaving cloth turned inside out, measured.
+        relax_iterations=3,
         stretch_stiffness=s.stretch_stiffness,
         bend_stiffness=s.bend_stiffness,
         stretch_min=s.stretch_min,
@@ -1468,7 +1471,46 @@ def _brush_settings(s) -> brush.BrushSettings:
         depenetrate=s.depenetrate,
         depen_margin=s.depen_margin,
         depen_strength=s.depen_strength,
+        tighten=0.0,
+        settle_tighten=s.brush_tighten,
     )
+
+
+def _same_area(a, b):
+    """Whether two Area handles point at the same editor.
+
+    Not `is`. Blender builds a fresh Python wrapper around a non ID struct on
+    every single access, so `bpy.context.area is stored_area` is `False` even
+    when both are the same editor, and the brush cursor was invisible for
+    exactly that reason. `==` compares the underlying pointer.
+    """
+    if a is None or b is None:
+        return False
+    return a == b
+
+
+def _draw_brush_banner(op):
+    """A line of text in the corner saying the brush is on and how to leave.
+
+    The status bar already carries the same words, and it was not enough: it
+    is at the bottom edge of the screen, away from where the hand is, and a
+    workspace that hides it hides the only sign the brush is running. The
+    viewport is where the user is looking.
+    """
+    font = 0
+    blf.size(font, 13)
+    lines = [
+        ("Drapy pull brush · Esc or right click to leave", (1.0, 0.6, 0.1, 1.0)),
+        ("drag: pull   ·   wheel: radius"
+         + ("   ·   mirror on" if op.mirror is not None else ""),
+         (1.0, 1.0, 1.0, 0.75)),
+    ]
+    y = 34.0
+    for text, colour in reversed(lines):
+        blf.position(font, 22.0, y, 0.0)
+        blf.color(font, *colour)
+        blf.draw(font, text)
+        y += 19.0
 
 
 def _draw_brush_cursor(op):
@@ -1487,8 +1529,10 @@ def _draw_brush_cursor(op):
     rv3d = context.region_data
     if region is None or rv3d is None or op.mouse is None:
         return
-    if context.area is not op.area:
+    if not _same_area(context.area, op.area):
         return
+
+    _draw_brush_banner(op)
 
     center = op.pivot if op.pivot is not None else None
     radius_px = op.radius_px(context, center)
@@ -1625,10 +1669,14 @@ class DR_OT_brush(Operator):
         self.pivot = None
         self.dragging = False
         self.strokes = 0
+        self.mirror = None
 
         self.bvh, _, _, _, _, self.owner = _body_bvh(context, s)
         self.read_garment(context)
+        if s.brush_mirror:
+            self.mirror = brush.mirror_matrix(self.matrix)
 
+        s.brush_running = True
         self.handler = bpy.types.SpaceView3D.draw_handler_add(
             _draw_brush_cursor, (self,), "WINDOW", "POST_PIXEL"
         )
@@ -1696,7 +1744,7 @@ class DR_OT_brush(Operator):
 
         self.pos, _, moved = brush.stroke(
             self.pos, self.rest, self.tris, self.edges, self.topo, self.bvh,
-            self.pivot, delta, self.settings,
+            self.pivot, delta, self.settings, mirror=self.mirror,
         )
         # The pivot follows the mouse, not the cloth: the cloth lags behind
         # the cursor because of the solver, and following the cloth would make
@@ -1709,12 +1757,29 @@ class DR_OT_brush(Operator):
     def release(self, context):
         """Button released: let the patch settle before stopping."""
         self.dragging = False
+        centres = [self.pivot]
+        if self.mirror is not None:
+            centres.append(brush.mirror_stroke(self.mirror, self.pivot,
+                                               (0.0, 0.0, 0.0))[0])
+
+        core = np.zeros(len(self.pos), dtype=bool)
+        halo = np.zeros(len(self.pos), dtype=bool)
+        for c in centres:
+            c_core, c_halo = brush.patch(self.pos, self.topo, c,
+                                         self.settings.radius,
+                                         self.settings.rings)
+            core |= c_core
+            halo |= c_halo
+        halo &= ~core
+
+        # Here, and only here, the patch is pulled back onto the body. The
+        # drag itself has to follow the cursor or the gesture does not read,
+        # so the fitting happens when the hand lets go.
         self.pos, _ = brush.settle(
             self.pos, self.rest, self.tris, self.edges, self.topo, self.bvh,
-            *brush.patch(self.pos, self.topo, self.pivot,
-                         self.settings.radius, self.settings.rings),
-            self.settings,
+            core, halo, self.settings,
             iterations=context.scene.drapy.brush_settle,
+            tighten=self.settings.settle_tighten,
         )
         self.write_garment()
         # The mesh changed shape: the garment BVH that picks the grabbed
@@ -1733,6 +1798,9 @@ class DR_OT_brush(Operator):
         return {"FINISHED"}
 
     def cleanup(self, context):
+        # First, and not inside the `if`: the button has to go out even if
+        # tearing the rest down throws, or it stays lit for the session.
+        context.scene.drapy.brush_running = False
         if getattr(self, "handler", None) is not None:
             bpy.types.SpaceView3D.draw_handler_remove(self.handler, "WINDOW")
             self.handler = None

@@ -542,6 +542,39 @@ class DrapySettings(PropertyGroup):
         ),
         default=8, min=1, max=40,
     )
+    brush_tighten: FloatProperty(
+        name="Settle onto the body",
+        description=(
+            "What happens to the cloth when you let go. 1 (default) lays the "
+            "patch back onto the body at Minimum clearance, so the stroke "
+            "decides WHERE the fabric sits and the body decides how it sits. "
+            "0 leaves it exactly where your hand left it, floating if that is "
+            "where you dropped it. Values in between keep part of the slack. "
+            "During the drag this is always 0, so the cloth follows the cursor"
+        ),
+        default=1.0, min=0.0, max=1.0, precision=2,
+    )
+    brush_running: BoolProperty(
+        name="Brush running",
+        description=(
+            "Set while the pull brush has the viewport. It is what lights the "
+            "button up, and it is not meant to be clicked: the brush turns it "
+            "on when it starts and off when it leaves"
+        ),
+        default=False,
+        options={"SKIP_SAVE"},
+    )
+    brush_mirror: BoolProperty(
+        name="Mirror",
+        description=(
+            "Applies every stroke on the other side as well, reflected "
+            "through the garment's own middle, so both sleeves or both hips "
+            "take the same correction from one drag. Both sides settle in the "
+            "same solve, so a stroke across the middle leaves the seam on the "
+            "middle instead of pulling it sideways"
+        ),
+        default=False,
+    )
 
     # ------------------------------------------------------------- general
     use_rest_pose: BoolProperty(

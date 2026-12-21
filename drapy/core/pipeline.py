@@ -65,7 +65,7 @@ class FitSettings:
     stretch_max: float = 1.6
     stretch_inner: float = 0.08
     # Impede que um passo de relaxação vire triângulo do avesso. Veja
-    # `relax._unflip` e o `test_dobra.py`.
+    # `relax.unflip` e o `test_dobra.py`.
     limit_fold: bool = True
 
     # Despenetração

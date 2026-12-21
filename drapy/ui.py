@@ -385,17 +385,33 @@ class DR_PT_brush(DrapyPanelBase, Panel):
         row.enabled = (
             s.body is not None and s.garment is not None and s.body is not s.garment
         )
-        row.operator("drapy.brush", icon="BRUSH_DATA")
+        # Lit while the brush has the viewport. Without it the only sign the
+        # brush is running is in the viewport itself, and the panel is where
+        # the user just clicked.
+        row.operator("drapy.brush", icon="BRUSH_DATA", depress=s.brush_running)
 
         col = layout.column()
-        col.label(text="Drag the cloth with the mouse.")
-        col.label(text="Wheel: radius. Esc: leave.")
+        if s.brush_running:
+            col.label(text="Running. Drag to pull the cloth.", icon="CHECKMARK")
+            col.label(text="Esc or right click to leave.")
+        else:
+            col.label(text="Drag the cloth with the mouse.")
+            col.label(text="Wheel: radius. Esc or right click: leave.")
+
+        layout.prop(s, "brush_mirror")
 
         layout.use_property_split = True
         col = layout.column()
         col.prop(s, "brush_radius")
+        col.prop(s, "brush_tighten", slider=True)
         col.prop(s, "brush_rings")
         col.prop(s, "brush_settle")
+
+        if s.brush_tighten <= 0.0:
+            box = layout.box()
+            box.label(text="The cloth stays where you drop it", icon="INFO")
+            box.label(text="Raise 'Settle onto the body' to")
+            box.label(text="have it lie back on the skin.")
 
 
 class DR_PT_weights(DrapyPanelBase, Panel):
