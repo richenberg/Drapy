@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import arap, depen, probes, project, relax, rigidity, shapematch
+from . import (arap, depen, probes, project, relax, rigidity, selfcol,
+               shapematch)
 from .meshdata import Topology, normalize, vertex_normals
 
 
@@ -82,6 +83,12 @@ class FitSettings:
     # `relax.unflip` and `test_dobra.py`.
     limit_fold: bool = True
 
+    # Self collision
+    self_collide: bool = False
+    self_thickness: float = 0.002
+    self_strength: float = 1.0
+    self_iterations: int = 1
+
     # Depenetration
     depenetrate: bool = True
     depen_margin: float = 0.002
@@ -107,6 +114,8 @@ class FitReport:
     shape_regions: int = 0
     shape_fallbacks: int = 0
     arap_fallbacks: int = 0
+    self_pairs: int = 0
+    self_corrected: int = 0
     shape_move: float = 0.0
     depenetrated: int = 0
     probed_faces: int = 0
@@ -292,6 +301,18 @@ def fit(
                 tris=garment_tris,
                 limit_fold=settings.limit_fold,
             )
+
+        # 3b. self collision, before the body stages so the body wins
+        if settings.self_collide:
+            proposed, pairs, fixed = selfcol.resolve(
+                proposed, rest, garment_tris,
+                thickness=settings.self_thickness,
+                strength=settings.self_strength,
+                pinned=rigid,
+                iterations=settings.self_iterations,
+            )
+            report.self_pairs = max(report.self_pairs, pairs)
+            report.self_corrected += fixed
 
         # 4. depenetration
         if settings.depenetrate:

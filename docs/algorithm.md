@@ -401,6 +401,105 @@ matching, which is where most of that 27 ms goes.
 A rigid motion of the whole mesh is a fixed point to 1e-15, with no SVD
 fallbacks, and `test_arap.py` checks it first.
 
+## 3b. Self collision (`core/selfcol.py`)
+
+Every other collision test in this addon asks about the garment and the
+**body**. Nothing asked whether the garment passes through the garment, and a
+fitter produces exactly the situation where it does: Tighten asks two layers
+for the same clearance, the projection gives it to both, and they end up
+inside each other. A facing behind a front, a collar over a yoke, a sleeve head
+gathered into an armpit.
+
+### Detection is nearly free
+
+`BVHTree.overlap(tree, tree)` on the garment's own tree returns every pair of
+intersecting triangles for the whole mesh at once, and it does not report a
+triangle against its own neighbours: measured on a clean sphere, zero pairs; on
+the same sphere folded through itself, 832, every one of them between triangles
+sharing no vertex. The expensive half of self collision comes for the price of
+one tree build. Pairs sharing a vertex are filtered anyway, because nothing
+documents that behaviour as a promise.
+
+Cost at 10682 vertices and 21360 triangles: 22 ms to find nothing, 37 ms to
+find 4135 pairs, 55 ms for a whole pass including the corrections. Finding
+nothing is the usual case and it is the cheap one, which is what makes a stage
+that runs on every cycle affordable at all.
+
+### Resolution is vertex against triangle
+
+Each pair is tested both ways round: each corner of one triangle against the
+plane and the interior of the other. A corner within `thickness` of the plane,
+projecting inside the triangle, is moved to the thickness along the normal, and
+the triangle's three corners take the opposite half of the move distributed
+barycentrically, corner `k` taking `b_k / (b . b)` of it, exactly as in
+`probes.py`, so the point under the corner moves the whole way and no further.
+
+**Edge against edge is not handled.** Two sheets can cross with no vertex of
+either inside the other, like the bars of a cross. That is the honest limit of
+this stage, and it is the rarer case in a fitter, where interpenetration comes
+from two layers being pressed flat onto one patch of body and the vertices of
+both ending up well inside each other.
+
+Corrections are **averaged**, not maxed, which is the opposite of `probes.py`.
+There every correction is the same demand, "at least this far out of the body",
+so over-serving one is free and the largest wins. Here two folds can want one
+vertex pushed in two different directions, and the larger would answer one and
+abandon the other for good.
+
+### Which side is the right side: the rest shape says
+
+The first version pushed each corner further out on the side it was already on,
+which is what ordinary cloth repulsion does, and it made things worse. On a
+sphere folded through itself the intersecting pairs went **170 to 484** over
+six passes and then sat there. Repulsion on a pair that is merely close keeps
+it from crossing; applied to a pair that has **already** crossed it drives the
+corner the rest of the way through and out the far side, into whatever is over
+there.
+
+So the side is read from the **rest shape**, which the garment arrived in and in
+which it was not crossing itself. The sign of a corner against a triangle's
+plane in the rest mesh is the side that corner belongs on, and a corner found on
+the other side now is moved back through, `thickness + depth` rather than
+`thickness - depth`. With that one change the same fixture goes **170 to 2 to
+0** in two passes, moving no vertex more than 1.33 mm.
+
+Two consequences worth stating. A garment that **arrives** tangled has its
+tangle recorded as the way it is meant to be, and this stage will not undo it;
+Reset the garment is the answer there. And a triangle that has inverted relative
+to its rest shape has its sign read backwards, which is what `relax.unflip`
+exists to prevent, and it runs before this.
+
+### Where it runs, and what has the last word
+
+After the relaxation and **before** depenetration and the probes. Two layers of
+cloth are the soft constraint and the body is the hard one, so when they
+disagree the body stages run afterwards and win. The cost of that choice is
+visible, and so is the cost of the other choice. On two shells 5 mm and 15 mm
+out from a 400 mm sphere with Tighten at 1, two fit iterations:
+
+| configuration | crossings left | depenetrated | vertices inside the body |
+|---|---|---|---|
+| off | 456 | 96 | 86 |
+| on, 1 pass | 315 | **83** | 79 |
+| on, 3 passes | **291** | 91 | **70** |
+| on, 8 mm thickness | 302 | 127 | 79 |
+| on, then a last pass after the fit | **0** | 83 | 91 |
+
+Inside the cycle the stage removes a third of the crossings and costs nothing
+in body penetration: it slightly **improves** it, because layers that are not
+inside each other depenetrate more cleanly. It does not reach zero, because the
+projection and the depenetration run after it and press the layers back
+together. Resolving after the whole fit does reach zero, and puts five more
+vertices inside the body than not running it at all. A garment fitter trades
+the other way round: the body is what the user can see through the fabric.
+
+Doubling the thickness is not the lever it looks like either. At 8 mm the
+crossings barely move and depenetration rises by a third, because the stage
+starts pushing cloth that was never in trouble.
+
+It ships **off**. A piece with no folds has nothing for it to find, and the
+tree rebuild per pass is most of what a fit costs once it is on.
+
 ## 4. Depenetration (`core/depen.py`)
 
 Vertices on the wrong side of the body's normal get pushed out, with a

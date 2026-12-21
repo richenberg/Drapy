@@ -759,6 +759,10 @@ class DR_OT_fit(Operator):
                     stretch_max=s.stretch_max,
                     stretch_inner=s.stretch_inner,
                     limit_fold=s.limit_fold,
+                    self_collide=s.self_collide,
+                    self_thickness=s.self_thickness,
+                    self_strength=s.self_strength,
+                    self_iterations=s.self_iterations,
                     depenetrate=s.depenetrate,
                     depen_margin=s.depen_margin,
                     depen_strength=s.depen_strength,
@@ -807,6 +811,8 @@ class DR_OT_fit(Operator):
                if report.shape_regions else "")
             + (", relaxed as rigid as possible"
                if s.relax_method == "arap" else "")
+            + (f", {report.self_pairs} crossing(s) of the garment with itself"
+               if report.self_pairs else "")
             + (f", {bust_note}" if bust_note and bust_note != BUST_NO_BODY else "")
             + (", in the rest pose" if rested else "")
         )

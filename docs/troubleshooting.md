@@ -46,6 +46,34 @@ everything except coverage, and more than twice as many vertices end up needing
 to be pushed back out of the body. Try it on a piece that is the wrong shape
 and keep the springs on a piece that has to climb something.
 
+## Two layers of the garment are inside each other
+
+Turn on **Self collision**. A facing behind a front, a collar over a yoke, a
+sleeve head in an armpit: Tighten asks both layers for the same clearance, the
+fit gives it to both, and they end up in the same place. Nothing else in the
+solver looks for that, because every other collision test asks about the
+garment and the body.
+
+Leave **Thickness** at 2 mm to start with and think of it as the thickness of
+the fabric. Raising it is tempting and mostly does not help: at 8 mm on the
+test fixture the crossings barely improved and a third more vertices had to be
+pushed back out of the body, because the stage starts shoving cloth that was
+never in trouble. Raise **Passes per cycle** instead, which is the lever that
+measured as an improvement.
+
+**It will not get to zero**, and that is deliberate. It runs before the
+depenetration, so when the two layers and the body disagree the body wins and
+the layers get pressed back together a little. Letting self collision have the
+last word was measured: it removes every crossing and puts more vertices inside
+the body than turning it off entirely, which is the wrong trade for a garment
+you can see through.
+
+**It also will not untangle a garment that arrived tangled.** The stage works
+out which side of a face each vertex belongs on by looking at the shape the
+garment came in with, so if the layers were already crossing then, that is
+recorded as the way they are meant to be. Use *Reset the garment* first, then
+fit again with the stage on.
+
 ## The sleeve will not leave the torso, or it ends up closer to the arm than it started
 
 Turn on **Match along the normal** in *Fit*. It is the default, so this mostly

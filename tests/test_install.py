@@ -29,7 +29,8 @@ for name in ("fit", "transfer_weights", "make_group", "set_mode",
 for name in ("use_rest_pose", "pose_angle", "temp_pose", "preserve_looseness",
              "guided_rays", "brush_radius", "brush_rings", "brush_settle",
              "probe_faces", "probe_levels", "shape_match", "shape_strength",
-             "relax_method", "arap_strength"):
+             "relax_method", "arap_strength",
+             "self_collide", "self_thickness"):
     ok = s is not None and hasattr(s, name)
     if not ok:
         FALHAS.append(f"propriedade {name}")
@@ -43,7 +44,7 @@ panels = sorted(
 )
 esperados = ["DR_PT_brush", "DR_PT_depen", "DR_PT_fit", "DR_PT_main",
              "DR_PT_pose", "DR_PT_relax", "DR_PT_rigidity", "DR_PT_shape",
-             "DR_PT_weights"]
+             "DR_PT_selfcol", "DR_PT_weights"]
 faltando = [p for p in esperados if p not in panels]
 if faltando:
     FALHAS.append("paineis " + ",".join(faltando))

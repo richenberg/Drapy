@@ -5,6 +5,36 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, self collision, the garment against itself
+
+The last of the three larger rewrites. `core/selfcol.py`, new section *Self
+collision* with a switch, Thickness (2 mm), Strength (1) and Passes per cycle
+(1). Detection is `BVHTree.overlap` of the garment's tree against itself, which
+returns every pair of intersecting triangles at once and does not report
+neighbours; resolution is vertex against triangle, with the triangle's corners
+taking the opposite half barycentrically as in `probes.py`.
+
+* **The side a vertex belongs on is read from the rest shape, and that is the
+  whole trick.** The first version pushed each corner further out on the side
+  it was already on, which is what cloth repulsion normally does, and on a
+  sphere folded through itself it took the intersecting pairs from 170 to 484
+  and left them there: repulsion applied to a pair that has already crossed
+  drives it the rest of the way through. Reading the side from the rest shape
+  takes the same fixture to zero in two passes, moving no vertex more than
+  1.33 mm. `test_selfcol.py` keeps the broken version alongside the fixed one.
+* **It runs before depenetration, so the body has the last word.** On two
+  shells pulled onto one body it removes a third of the crossings (456 to 315)
+  and costs nothing in body penetration, in fact slightly improving it, because
+  layers that are not inside each other depenetrate more cleanly. Giving it the
+  last word instead removes every crossing and puts five more vertices inside
+  the body than not running it at all.
+* **Edge against edge is not handled.** Two sheets crossing with no vertex of
+  either inside the other are invisible to this.
+* Costs 22 ms to find nothing and 37 ms to find 4135 pairs at 10682 vertices,
+  plus one tree rebuild a pass. Finding nothing is the usual case and it is the
+  cheap one, which is what makes it affordable per cycle.
+* `tests/test_selfcol.py`, 23 checks.
+
 ### 2026-12-21, as rigid as possible, an alternative relaxation
 
 The second of the three larger rewrites. `core/arap.py`, Sorkine and Alexa 2007

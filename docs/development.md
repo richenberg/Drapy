@@ -15,6 +15,7 @@ drapy/              the addon, and the only folder Blender needs
     shapematch.py   stage 2b, overlapping shape matching, off by default
     relax.py        stage 3, PBD edge and curvature
     arap.py         stage 3, alternative, as rigid as possible
+    selfcol.py      stage 3b, the garment against itself, off by default
     depen.py        stage 4, push out what got in
     probes.py       stage 5, probes inside the faces
     markers.py      the bust marker maths
@@ -22,7 +23,7 @@ drapy/              the addon, and the only folder Blender needs
     posewarp.py     skin and unskin, bake to rest pose
     weights.py      weight transfer with uncertainty
     pipeline.py     FitSettings, fit(), FitReport
-tests/              22 headless tests, run through Blender
+tests/              23 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
@@ -420,11 +421,49 @@ What is still open on it:
 * **The sweep count is the fit's own `relax_iterations`**, which was tuned for
   the springs. ARAP may well want more, and nothing has measured that.
 
-### Larger rewrites, only after that
+### Self collision, done, and off by default
 
-Each of these replaces a stage, so each needs its own decision.
+Landed on 2026-12-21, the last of the three larger rewrites. `core/selfcol.py`,
+the *Self collision* panel, and `test_selfcol.py` with 23 checks. The design and
+every measurement are in
+[algorithm.md](algorithm.md#3b-self-collision-coreselfcolpy).
 
-* **Self collision.** There is nothing at all right now.
+The one thing to carry away: **the side a vertex belongs on cannot be read off
+the current positions.** Pushing each corner further out on the side it is
+already on is what ordinary cloth repulsion does, and on a sphere folded
+through itself it took the intersecting pairs from 170 to 484 and left them
+there, because repulsion applied to a pair that has already crossed drives it
+the rest of the way through. Reading the side from the rest shape instead takes
+the same fixture to zero in two passes, moving no vertex more than 1.33 mm.
+`test_selfcol.py` reproduces the broken version on purpose, so that nobody
+removes the rest argument as an unnecessary extra.
+
+What is still open on it:
+
+* **Edge against edge is not handled at all.** Two sheets crossing with no
+  vertex of either inside the other, like the bars of a cross, are invisible to
+  this. It is the rarer case in a fitter and it is a real hole.
+* **A garment that arrives tangled stays tangled**, because the rest shape is
+  where the side is read from and the tangle is in it. Reset the garment is the
+  answer, and nothing says so in the interface yet.
+* **It does not reach zero inside the fit**, by design: it runs before the body
+  stages and they press the layers back together. The table in algorithm.md has
+  the number for giving it the last word instead, which is zero crossings and
+  five more vertices inside the body than not running it at all.
+* **The tree is rebuilt every pass**, which is most of what the stage costs,
+  and `probes.py` rebuilds one of its own in the same cycle. Sharing one tree
+  between them has not been tried.
+
+### Larger rewrites, all three done
+
+Overlapping shape matching, as rigid as possible, and self collision all landed
+on 2026-12-21, and all three ship **off by default** with the trade written
+down. That is not timidity, it is what the fixtures said: each one wins on the
+problem it was built for and loses on the bust, which is the fixture the
+defaults were tuned against. The next person to touch them should bring a
+fixture whose problem is shape rather than reach, because every fixture in
+`tests/` is about reaching the body and that is why none of these three could
+be turned on.
 
 ### Documentation and interface
 

@@ -256,6 +256,49 @@ class DrapySettings(PropertyGroup):
         default=1, min=0, max=10,
     )
 
+    # ------------------------------------------------------ self collision
+    self_collide: BoolProperty(
+        name="Self collision",
+        description=(
+            "Keep the garment from passing through itself. Two layers of cloth "
+            "pulled onto the same patch of body end up inside each other, and "
+            "nothing else in the solver looks for that. OFF by default: it "
+            "rebuilds a tree of the garment every pass, which is most of what "
+            "a fit costs once it is on, and a piece with no folds has nothing "
+            "for it to find"
+        ),
+        default=False,
+    )
+    self_thickness: FloatProperty(
+        name="Thickness",
+        description=(
+            "How far apart two layers are kept, in metres. Think of it as the "
+            "thickness of the fabric. Too small and layers sit visibly on top "
+            "of each other; too large and a deliberate fold, a collar or a "
+            "lapel, gets pushed open"
+        ),
+        default=0.002, min=0.0001, max=0.05, precision=4, unit="LENGTH",
+    )
+    self_strength: FloatProperty(
+        name="Strength",
+        description=(
+            "How much of the correction each pass applies. 1 moves a crossed "
+            "layer the whole way back. LOWER it if a fold pops open suddenly "
+            "instead of easing apart"
+        ),
+        default=1.0, min=0.0, max=1.0, precision=2,
+    )
+    self_iterations: IntProperty(
+        name="Passes per cycle",
+        description=(
+            "How many times a cycle the garment is checked against itself. One "
+            "is usually enough, because the whole fit runs several cycles. "
+            "Each pass costs another tree build, so raise it only if layers "
+            "are still crossing at the end"
+        ),
+        default=1, min=1, max=8,
+    )
+
     # ---------------------------------------------------------- relaxation
     relax_method: EnumProperty(
         name="Method",

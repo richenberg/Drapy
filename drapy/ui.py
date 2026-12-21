@@ -385,6 +385,26 @@ class DR_PT_relax(DrapyPanelBase, Panel):
             col.prop(s, "stretch_inner")
 
 
+class DR_PT_selfcol(DrapyPanelBase, Panel):
+    bl_label = "Self collision"
+    bl_parent_id = "DR_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header(self, context):
+        self.layout.prop(context.scene.drapy, "self_collide", text="")
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        s = context.scene.drapy
+        layout.active = s.self_collide
+
+        col = layout.column()
+        col.prop(s, "self_thickness")
+        col.prop(s, "self_strength")
+        col.prop(s, "self_iterations")
+
+
 class DR_PT_depen(DrapyPanelBase, Panel):
     bl_label = "Depenetration"
     bl_parent_id = "DR_PT_main"
@@ -493,6 +513,7 @@ CLASSES = (
     DR_PT_shape,
     DR_PT_bust,
     DR_PT_relax,
+    DR_PT_selfcol,
     DR_PT_depen,
     DR_PT_brush,
     DR_PT_weights,
