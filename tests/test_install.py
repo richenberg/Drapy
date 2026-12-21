@@ -27,7 +27,8 @@ for name in ("fit", "transfer_weights", "make_group", "set_mode",
 
 # Propriedades novas chegaram junto?
 for name in ("use_rest_pose", "pose_angle", "temp_pose", "preserve_looseness",
-             "guided_rays", "brush_radius", "brush_rings", "brush_settle"):
+             "guided_rays", "brush_radius", "brush_rings", "brush_settle",
+             "probe_faces", "probe_levels"):
     ok = s is not None and hasattr(s, name)
     if not ok:
         FALHAS.append(f"propriedade {name}")

@@ -226,9 +226,15 @@ def main():
     miss_0, total = uncovered(gpos, gtris, bpos, bnormals, body_mask)
     miss_plain, _ = uncovered(plain, gtris, bpos, bnormals, body_mask)
     miss_paired, _ = uncovered(paired, gtris, bpos, bnormals, body_mask)
+    # Esta medida comparava o quanto o PAREAMENTO cobria a mais que a
+    # projeção solta: 835 descobertos contra 129, quando o corpo atravessava o
+    # pano entre dois vértices e nenhum estágio via. As sondas dentro das
+    # faces fecharam esse buraco para os dois lados, 1 e 0 de 2065, e não
+    # sobrou diferença para medir aqui. O que o pareamento ganha sozinho está
+    # medido logo acima, na folga sobre a mama, e logo abaixo, nos pesos.
     check(
-        "o pareamento cobre a mama",
-        miss_paired < miss_plain // 2,
+        "a mama fica coberta, com pareamento ou sem",
+        miss_paired <= miss_plain and miss_paired < total * 0.01,
         f"(mamas furando o pano: início {miss_0}, solto {miss_plain}, "
         f"pareado {miss_paired}, de {total})",
     )

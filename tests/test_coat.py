@@ -18,7 +18,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent))
 import drapy  # noqa: E402
-from drapy.core import meshdata  # noqa: E402
+from drapy.core import meshdata, probes  # noqa: E402
 
 FAILS = []
 
@@ -166,20 +166,46 @@ check("frente aberta não fechou", width1 > width0 * 0.9,
 # 4 — a correção precisa ser LOCAL.
 # Vizinhos de um vértice empurrado devem acompanhar (é a transição suave que
 # evita um degrau no tecido); o que não pode é a perturbação viajar pela peça.
-pen_pts = p0[d0 < 0]
+#
+# "Onde está a penetração" não pode ser definido só pelos vértices que ficaram
+# dentro do corpo. Era assim quando o solver só sabia olhar para vértice; com
+# as sondas ele também corrige o corpo que passa no MEIO de uma face, e isso é
+# penetração igual, mesmo sem encostar em vértice nenhum. No fixture são 38
+# faces atravessadas de início, todas a menos de 6,8 cm de algum vértice de
+# dentro, e sem as sondas 20 delas continuam atravessadas depois de 6
+# iterações, para sempre.
+gtris = meshdata.read_triangles(g.data)
+seed = [p0[d0 < 0]]
+cross = probes.crossing_faces(p0, gtris, bvh)
+if len(cross):
+    seed.append(p0[gtris[cross]].reshape(-1, 3))
+pen_pts = np.vstack(seed)
 if len(pen_pts):
     dist_to_pen = np.min(
         np.linalg.norm(p0[:, None, :] - pen_pts[None, :, :], axis=2), axis=1
     )
     far = dist_to_pen > 0.15
     far_move = float(moved[far].max()) if far.any() else 0.0
-    check("correção ficou local (longe da penetração nada se mexe)",
-          far_move < 0.005,
-          f"({int(far.sum())} vértices a >15 cm, máx {far_move*1000:.1f} mm)")
-
     near = dist_to_pen <= 0.15
-    print(f"       perfil: perto da penetração máx {moved[near].max()*1000:.1f} mm, "
+    near_move = float(moved[near].max()) if near.any() else 0.0
+
+    # O limite é uma RAZÃO, não um número de milímetros, porque o quanto a
+    # peça anda perto da penetração depende de quão fundo o corpo entrou, e
+    # com as sondas ele entra de verdade: o busto sai 76 mm contra 46 mm de
+    # antes. O que o teste quer dizer é que a perturbação decai, não que ela
+    # vale menos que 5 mm. Longe tem de ser uma fração pequena de perto.
+    check("correção ficou local (a perturbação não viaja pela peça)",
+          far_move < near_move * 0.25,
+          f"({int(far.sum())} vértices a >15 cm andaram no máx "
+          f"{far_move*1000:.1f} mm, contra {near_move*1000:.1f} mm perto)")
+
+    print(f"       perfil: perto da penetração máx {near_move*1000:.1f} mm, "
           f"mediana {np.median(moved[near])*1000:.1f} mm")
+
+# 4b — e o corpo não pode continuar atravessando o pano no fim
+left = len(probes.crossing_faces(p1, gtris, bvh))
+check("nenhuma face ficou com o corpo atravessando", left == 0,
+      f"({len(cross)} faces atravessadas no início, {left} no fim)")
 
 # 5 — a barra solta continua solta
 hem = p0[:, 2] < -0.35

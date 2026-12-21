@@ -363,6 +363,13 @@ class DR_PT_depen(DrapyPanelBase, Panel):
         col.prop(s, "depen_lower_fade")
         col.prop(s, "depen_upper_fade")
 
+        layout.separator()
+        col = layout.column()
+        col.prop(s, "probe_faces")
+        sub = col.column()
+        sub.active = s.probe_faces
+        sub.prop(s, "probe_levels")
+
 
 class DR_PT_brush(DrapyPanelBase, Panel):
     bl_label = "Brush"

@@ -299,10 +299,15 @@ def main():
         region_mask=peso, region_bvh=region_bvh,
     )
     miss_folgado, _ = uncovered(folgado, gtris, bpos, bnormals, body_mask)
+    # Era a segunda alavanca contra o anel do bico, e valia: cobertura caía
+    # pela metade. Hoje as sondas dentro das faces já entregam o peito inteiro
+    # coberto nos padrões, então não há o que esta alavanca melhore — só o que
+    # ela possa estragar, e é isso que fica travado aqui.
     check(
-        "marcador + folga maior + mais iterações cobre o peito",
-        miss_folgado < miss_par // 2,
-        f"({miss_folgado} descobertos, contra {miss_mark} nos padrões)",
+        "folga maior e mais iterações não estragam a cobertura",
+        miss_folgado <= miss_mark and miss_folgado < total * 0.01,
+        f"({miss_folgado} descobertos, contra {miss_mark} nos padrões, "
+        f"de {total})",
     )
     check(
         "e a taça continua na altura do peito depois disso",

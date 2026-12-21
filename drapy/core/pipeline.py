@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import depen, project, relax, rigidity
+from . import depen, probes, project, relax, rigidity
 from .meshdata import Topology, normalize, vertex_normals
 
 
@@ -74,6 +74,11 @@ class FitSettings:
     depen_strength: float = 1.0
     depen_lower_fade: float = 0.0
     depen_upper_fade: float = 0.0
+    # Sondas dentro das faces. Fecham o ponto cego do teste por vértice: um
+    # osso mais fino que a face passa entre dois vértices sem que nenhum dos
+    # dois acuse nada. Veja `probes.py`.
+    probe_faces: bool = True
+    probe_levels: int = 3
 
 
 @dataclass
@@ -86,6 +91,8 @@ class FitReport:
     rigid_groups: int = 0
     rigid_verts: int = 0
     depenetrated: int = 0
+    probed_faces: int = 0
+    probes_spent: int = 0
     region_verts: int = 0
     max_move: float = 0.0
     mean_standoff: float = 0.0
@@ -232,6 +239,19 @@ def fit(
                 require_face=settings.require_face,
             )
             report.depenetrated = fixed
+
+            # 5 — sondas dentro das faces, para o que passou entre vértices
+            if settings.probe_faces:
+                proposed, faces, spent = probes.probe_faces(
+                    proposed, garment_tris, bvh,
+                    margin=margins,
+                    search_distance=settings.max_distance,
+                    strength=settings.depen_strength,
+                    levels=settings.probe_levels,
+                    require_face=settings.require_face,
+                )
+                report.probed_faces = faces
+                report.probes_spent = spent
 
             if settings.depen_lower_fade > 0.0 or settings.depen_upper_fade > 0.0:
                 # Mistura de volta onde a atenuação pede menos correção.

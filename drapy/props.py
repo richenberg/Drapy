@@ -236,13 +236,16 @@ class DrapySettings(PropertyGroup):
             "only, the part of the correction that turned a triangle inside "
             "out. On by default. Once a triangle flips, the bending stiffness "
             "starts defending the wrong shape from then on. "
-            "At the default 4 iterations it is close to a tie (37 flipped "
-            "triangles against 43), because the flips that remain are born in "
-            "the projection and not here; at 20 relaxation iterations the "
-            "smallest triangle area improves 13 fold. So it is the safety net "
-            "for anyone who raised Iterations to cover a bulge. It costs 6% "
-            "of the time on 24 thousand vertices. "
-            "TURN IT OFF only to measure its effect, or if you need those 6%"
+            "What it is worth depends entirely on Probe inside the faces. "
+            "With the probes OFF it is the safety net it was built to be: at "
+            "20 relaxation iterations the smallest triangle area improves 13 "
+            "fold, from 1.7e-07 to 2.2e-06. With the probes ON, which is the "
+            "default, it buys nothing measurable, because the cloth now "
+            "covers the relief and the fold it guards against never forms. "
+            "It is left on because the probes can be turned off, and then it "
+            "matters again. It costs 6% to 9% of the time. "
+            "TURN IT OFF only to measure its effect, or if you need those 9% "
+            "and the probes are on"
         ),
         default=True,
     )
@@ -379,8 +382,8 @@ class DrapySettings(PropertyGroup):
     depenetrate: BoolProperty(
         name="Depenetrate",
         description=(
-            "Last stage of each cycle: pushes out every vertex that ended up "
-            "inside the skin. It is the safety net for armpits, crotches and "
+            "Last stage of each cycle: pushes out whatever ended up inside "
+            "the skin. It is the safety net for armpits, crotches and "
             "creases. Turning it off almost always leaves penetration behind"
         ),
         default=True,
@@ -425,6 +428,31 @@ class DrapySettings(PropertyGroup):
             "and fading out sends the breast through the fabric"
         ),
         default=0.0, min=0.0, max=0.5, precision=2,
+    )
+    probe_faces: BoolProperty(
+        name="Probe inside the faces",
+        description=(
+            "Tests points inside each face as well, not only its corners. "
+            "Without this, anything thinner than a face can pass between two "
+            "vertices and come through the fabric with all three corners "
+            "still reading as outside: a wrist, a shin, a finger, the edge "
+            "of a shoulder blade. "
+            "Only the faces the body really crosses are tested, so on a piece "
+            "that is already clean it costs almost nothing"
+        ),
+        default=True,
+    )
+    probe_levels: IntProperty(
+        name="Probe detail",
+        description=(
+            "How far to subdivide a face the body is coming through. Each "
+            "level splits it into four, and a level is only spent where the "
+            "answer is still in doubt. Default 3, which finds something about "
+            "an eighth of the width of the face it comes through. "
+            "RAISE it if something thin still shows through a face much wider "
+            "than it is; lower it if the fit turned slow on a heavy mesh"
+        ),
+        default=3, min=0, max=6,
     )
 
     # ------------------------------------------------------------- weights

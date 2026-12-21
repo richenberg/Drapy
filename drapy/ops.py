@@ -629,6 +629,8 @@ class DR_OT_fit(Operator):
                     depen_strength=s.depen_strength,
                     depen_lower_fade=s.depen_lower_fade,
                     depen_upper_fade=s.depen_upper_fade,
+                    probe_faces=s.probe_faces,
+                    probe_levels=s.probe_levels,
                 )
 
                 wm = context.window_manager
@@ -659,6 +661,8 @@ class DR_OT_fit(Operator):
             f"Fitted in {elapsed:.1f}s: {report.projected} vertex(es) corrected, "
             f"{report.rigid_groups} rigid cluster(s), "
             f"{report.depenetrated} depenetrated"
+            + (f", {report.probed_faces} face(s) pushed off the body"
+               if report.probed_faces else "")
             + (f", {bust_note}" if bust_note and bust_note != BUST_NO_BODY else "")
             + (", in the rest pose" if rested else "")
         )
