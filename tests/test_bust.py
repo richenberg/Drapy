@@ -1,15 +1,17 @@
-"""Regressão: a região pareada do busto.
+"""Regression: the paired bust region.
 
-O bug real: a roupa clipa no peito. A causa não é o solver não conseguir
-empurrar o tecido — ele consegue — e sim a **correspondência**. O ponto do
-corpo mais próximo de um vértice que está sobre a mama costuma ser a costela
-logo abaixo dela: o vértice assenta ali, confortável segundo a medida, e a
-mama fica para fora do tecido. Pelo mesmo motivo a roupa herda os pesos do
-tronco em vez dos ossos de peito, e aí o seio se mexe e o pano não acompanha.
+The real bug: the garment clips at the chest. The cause is not that the
+solver cannot push the cloth, because it can, but the **matching**. The
+nearest body point to a vertex sitting over the breast is usually the rib
+just below it: the vertex settles there, comfortable by that measure, and
+the breast ends up outside the cloth. For the same reason the garment
+inherits the torso's weights instead of the breast bones', and then the
+breast moves and the cloth does not follow.
 
-O teste constrói um torso com duas mamas bem salientes, com ossos próprios, e
-uma peça lisa por cima — a peça desenhada para um peito menor. Depois compara
-o ajuste e a transferência **sem** e **com** o par explícito.
+The test builds a torso with two pronounced breasts, with bones of their
+own, and a plain piece over it, the piece drawn for a smaller chest. Then it
+compares the fit and the transfer **without** and **with** the explicit
+pairing.
 """
 
 import sys
@@ -34,22 +36,23 @@ def check(name, ok, detail=""):
 # ------------------------------------------------------------------ fixture
 
 
-#: Centros das duas mamas, sobre a superfície do torso.
+#: Centres of the two breasts, on the torso's surface.
 BREAST_C = {"l": Vector((0.13, -0.270, 0.18)), "r": Vector((-0.13, -0.270, 0.18))}
-BULGE = 0.13   # o quanto a mama se projeta
-SIGMA = 0.105  # largura da protuberância
+BULGE = 0.13   # how far the breast juts out
+SIGMA = 0.105  # width of the bulge
 R_TORSO = 0.30
 
 
 def build():
-    """Torso cilíndrico com duas mamas e um tubo liso por fora.
+    """A cylindrical torso with two breasts and a plain tube outside it.
 
-    As mamas são uma **protuberância** da própria parede do torso, não
-    esferas unidas a ele. Uma primeira versão deste fixture juntava esferas
-    ao cilindro com `join`, e o resultado era auto-interseccionante: no colo
-    e na lateral sobravam faces internas, onde "dentro ou fora" não tem
-    resposta — o teste acusava 7 vértices penetrando que eram só o fixture
-    confundindo a consulta. Protuberância é manifold e mede o algoritmo.
+    The breasts are a **bulge** in the torso's own wall, not spheres joined
+    onto it. An early version of this fixture joined spheres to the cylinder
+    with `join`, and the result was self intersecting: at the neckline and
+    the sides there were interior faces left over, where "inside or outside"
+    has no answer, and the test reported 7 vertices penetrating that were
+    only the fixture confusing the query. A bulge is manifold, and it
+    measures the algorithm.
     """
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -57,8 +60,8 @@ def build():
     body = bpy.context.active_object
     body.name = "Body"
 
-    # Anéis intermediários: um cilindro do Blender só tem os das pontas, e
-    # sem eles não há onde a protuberância acontecer.
+    # Rings in between: a Blender cylinder has only the ones at the ends,
+    # and without them there is nowhere for the bulge to happen.
     mod = body.modifiers.new(name="Simple", type="SUBSURF")
     mod.subdivision_type = "SIMPLE"
     mod.levels = 4
@@ -83,7 +86,7 @@ def build():
 
         side, amount = best
         v.co += radial * amount
-        # O osso de peito manda onde a mama de fato se projeta.
+        # The breast bone has the say wherever the breast actually juts out.
         if amount > 0.02:
             g_breast[side].add([v.index], 1.0, "REPLACE")
         else:
@@ -91,8 +94,9 @@ def build():
 
     body.data.update()
 
-    # Peça: tubo liso, sem espaço nenhum para a mama. É o "top de peito
-    # menor" — o caso em que o tecido tem mesmo de subir por cima do seio.
+    # Garment: a plain tube, with no room at all for the breast. This is
+    # the "top cut for a smaller chest", the case where the cloth really
+    # does have to climb over the breast.
     bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.325, depth=0.9)
     garment = bpy.context.active_object
     garment.name = "Garment"
@@ -113,7 +117,7 @@ def arrays(obj):
 
 
 def bust_mask_body(body, mesh):
-    """Máscara do busto no corpo, pelos grupos de peito."""
+    """Mask of the bust on the body, from the breast groups."""
     want = {body.vertex_groups[n].index for n in ("breast.l", "breast.r")}
     out = np.zeros(len(mesh.vertices), dtype=bool)
     for vi, v in enumerate(mesh.vertices):
@@ -122,15 +126,16 @@ def bust_mask_body(body, mesh):
 
 
 def uncovered(gpos, gtris, bpos, bnormals, body_mask):
-    """Quantos vértices de MAMA do corpo ficaram fora do tecido.
+    """How many BREAST vertices of the body ended up outside the cloth.
 
-    Esta é a medida honesta, e ela olha pelo lado do corpo. A folga de um
-    vértice da roupa até o ponto do corpo mais próximo **não enxerga o bug**:
-    o vértice encaixado no vinco sob a mama mede +10 mm e parece confortável
-    enquanto a mama inteira está do lado de fora do pano.
+    This is the honest measure, and it looks from the body's side. The
+    clearance from a garment vertex to the nearest body point **cannot see
+    the bug**: a vertex tucked into the crease under the breast measures
+    +10 mm and looks comfortable while the whole breast is outside the
+    cloth.
 
-    Para cada vértice de mama, lança um raio ao longo da normal dele e procura
-    a roupa. Sem acerto = a mama furou o tecido.
+    For each breast vertex, cast a ray along its normal and look for the
+    garment. No hit means the breast came through the cloth.
     """
     gbvh = meshdata.build_bvh(gpos, gtris)
     miss = 0
@@ -146,7 +151,7 @@ def uncovered(gpos, gtris, bpos, bnormals, body_mask):
 
 
 def penetration(pos, bvh):
-    """(quantos entraram, pior penetração em mm)."""
+    """(how many went inside, worst penetration in mm)."""
     worst = 0.0
     cnt = 0
     for p in pos:
@@ -170,20 +175,23 @@ def main():
     gpos, gtris, gedges = arrays(garment)
 
     body_mask = bust_mask_body(body, body.data)
-    check("corpo: mamas marcadas", body_mask.sum() > 50, f"({int(body_mask.sum())} vértices)")
+    check("body: the breasts are marked", body_mask.sum() > 50,
+          f"({int(body_mask.sum())} vertices)")
 
     region_bvh, region_tris = meshdata.build_region_bvh(bpos, btris, body_mask)
-    check("sub-BVH do busto construído", region_bvh is not None,
-          f"({len(region_tris)} triângulos)" if region_tris is not None else "")
+    check("the bust's sub BVH was built", region_bvh is not None,
+          f"({len(region_tris)} triangles)" if region_tris is not None else "")
 
-    # A região da roupa: os vértices na frente, na altura das mamas.
+    # The garment's region: the vertices at the front, at breast height.
     gmask = ((gpos[:, 1] < -0.05) & (np.abs(gpos[:, 2] - 0.18) < 0.22)).astype(np.float64)
-    check("roupa: taça marcada", gmask.sum() > 50, f"({int(gmask.sum())} vértices)")
+    check("garment: the cup is marked", gmask.sum() > 50,
+          f"({int(gmask.sum())} vertices)")
 
     before, worst_before = penetration(gpos, bvh)
-    check("a peça começa penetrando o busto", before > 0, f"({before} v, {worst_before:.0f} mm)")
+    check("the piece starts inside the bust", before > 0,
+          f"({before} v, {worst_before:.0f} mm)")
 
-    # ------------------------------------------------------------- ajuste
+    # ---------------------------------------------------------------- fit
     cfg = pipeline.FitSettings(iterations=6)
 
     plain, _ = pipeline.fit(gpos.copy(), gtris, gedges, bvh, cfg)
@@ -192,11 +200,11 @@ def main():
         region_mask=gmask, region_bvh=region_bvh,
     )
 
-    check("o relatório conta a região", rep.region_verts == int(gmask.sum()),
+    check("the report counts the region", rep.region_verts == int(gmask.sum()),
           f"({rep.region_verts})")
 
-    # A folga sobre a mama é o que interessa: com o par, o alvo é o próprio
-    # seio e a peça sobe por cima dele.
+    # The clearance over the breast is what matters: with the pairing, the
+    # target is the breast itself and the piece climbs over it.
     sel = gmask > 0.5
     gap_plain = []
     gap_paired = []
@@ -209,42 +217,45 @@ def main():
     gap_paired = np.array(gap_paired)
 
     check(
-        "pareado dá mais folga sobre a mama",
+        "pairing gives more clearance over the breast",
         gap_paired.mean() > gap_plain.mean(),
-        f"(pareado {gap_paired.mean() * 1000:.1f} mm vs {gap_plain.mean() * 1000:.1f} mm)",
+        f"(paired {gap_paired.mean() * 1000:.1f} mm against "
+        f"{gap_plain.mean() * 1000:.1f} mm)",
     )
     check(
-        "nenhum vértice da taça fica dentro",
+        "no vertex of the cup ends up inside",
         (gap_paired < 0).sum() == 0,
-        f"({int((gap_paired < 0).sum())} dentro)",
+        f"({int((gap_paired < 0).sum())} inside)",
     )
 
-    # ------------------------------------------------------ cobertura real
-    # A medida acima é a do vértice da roupa, e ela sozinha engana: um vértice
-    # encaixado no vinco sob a mama mede folga positiva com a mama inteira do
-    # lado de fora. Esta olha pelo lado do corpo, e é ela que conta.
+    # ----------------------------------------------------- real coverage
+    # The measure above is the garment vertex's, and on its own it misleads:
+    # a vertex tucked into the crease under the breast measures a positive
+    # clearance with the whole breast outside. This one looks from the
+    # body's side, and it is the one that counts.
     miss_0, total = uncovered(gpos, gtris, bpos, bnormals, body_mask)
     miss_plain, _ = uncovered(plain, gtris, bpos, bnormals, body_mask)
     miss_paired, _ = uncovered(paired, gtris, bpos, bnormals, body_mask)
-    # Esta medida comparava o quanto o PAREAMENTO cobria a mais que a
-    # projeção solta: 835 descobertos contra 129, quando o corpo atravessava o
-    # pano entre dois vértices e nenhum estágio via. As sondas dentro das
-    # faces fecharam esse buraco para os dois lados, 1 e 0 de 2065, e não
-    # sobrou diferença para medir aqui. O que o pareamento ganha sozinho está
-    # medido logo acima, na folga sobre a mama, e logo abaixo, nos pesos.
+    # This measure used to compare how much more the PAIRING covered than
+    # the plain projection: 835 uncovered against 129, back when the body
+    # went through the cloth between two vertices and no stage saw it. The
+    # probes inside the faces closed that hole for both sides, 1 and 0 out
+    # of 2065, and there is no difference left to measure here. What the
+    # pairing wins on its own is measured just above, in the clearance over
+    # the breast, and just below, in the weights.
     check(
-        "a mama fica coberta, com pareamento ou sem",
+        "the breast stays covered, paired or not",
         miss_paired <= miss_plain and miss_paired < total * 0.01,
-        f"(mamas furando o pano: início {miss_0}, solto {miss_plain}, "
-        f"pareado {miss_paired}, de {total})",
+        f"(breasts through the cloth: at the start {miss_0}, plain "
+        f"{miss_plain}, paired {miss_paired}, out of {total})",
     )
     check(
-        "o pareamento cobre quase tudo",
+        "the pairing covers almost all of it",
         miss_paired < total * 0.10,
-        f"({miss_paired / total * 100:.0f}% descoberto)",
+        f"({miss_paired / total * 100:.0f}% uncovered)",
     )
 
-    # -------------------------------------------------------------- pesos
+    # ------------------------------------------------------------ weights
     names = [g.name for g in body.vertex_groups]
     bw = wmod.body_weight_matrix(body.data, len(names))
     topo = meshdata.Topology(len(gpos), gedges)
@@ -265,33 +276,37 @@ def main():
     share_plain = w_plain[sel][:, breast_cols].sum(axis=1).mean()
     share_paired = w_paired[sel][:, breast_cols].sum(axis=1).mean()
     check(
-        "pareado manda os pesos para os ossos de peito",
+        "pairing sends the weights to the breast bones",
         share_paired > share_plain + 0.10,
-        f"(pareado {share_paired * 100:.0f}% vs {share_plain * 100:.0f}%)",
+        f"(paired {share_paired * 100:.0f}% against "
+        f"{share_plain * 100:.0f}%)",
     )
-    check("peso de peito majoritário na taça", share_paired > 0.5,
+    check("the breast weight is the majority in the cup", share_paired > 0.5,
           f"({share_paired * 100:.0f}%)")
 
-    # Fora da taça nada muda: o pareamento não pode vazar para o resto.
+    # Outside the cup nothing changes: the pairing must not leak into the
+    # rest of the piece.
     out = ~sel
     diff = float(np.abs(w_paired[out] - w_plain[out]).max())
-    check("fora da taça os pesos não mudam", diff < 1e-9, f"(maior diferença {diff:.1e})")
+    check("outside the cup the weights do not change", diff < 1e-9,
+          f"(largest difference {diff:.1e})")
 
-    # Sem região, o resultado tem de ser idêntico ao de antes.
+    # With no region, the result has to be identical to before.
     w_none = wmod.transfer(
         paired, gnormals, bpos, btris, bnormals, bw, bvh, topo, search_distance=0.5
     )
-    check("sem região, nada muda", float(np.abs(w_none - w_plain).max()) < 1e-12)
+    check("with no region, nothing changes",
+          float(np.abs(w_none - w_plain).max()) < 1e-12)
 
     print()
     if FAILS:
         print("FAILS:", ", ".join(FAILS))
         sys.exit(1)
-    print("test_bust.py: tudo certo")
+    print("test_bust.py: all good")
 
 
-# Só roda sozinho. O `test_band.py` importa este módulo para reaproveitar o
-# fixture do busto e a medida `uncovered` — sem esta guarda, importar
-# dispararia a suíte inteira de novo.
+# Only runs on its own. `test_band.py` imports this module to reuse the bust
+# fixture and the `uncovered` measure; without this guard, importing it
+# would set the whole suite going again.
 if __name__ == "__main__":
     main()
