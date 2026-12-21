@@ -5,6 +5,168 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-18, the brush turned cloth inside out
+
+Reported from the second session with the brush: patches of red in Blender's
+face orientation overlay after a few strokes, which is cloth whose normal has
+ended up pointing back at the body. Three causes, all measured on the sphere
+fixture, counting faces whose normal points at the body rather than away.
+
+* **The drag jumped to the end of the mouse move.** The falloff is a
+  smoothstep over the radius, so its steepest slope is `1.5 / radius`: move
+  the brush sideways by more than `radius / 1.5` in one event and the
+  triangles under that part of the falloff are squashed flat and then turned
+  over. With a 6 cm radius, measured: 3 cm flips nothing, 5 cm flips 2, 8 cm
+  flips 8, against a predicted limit of 4 cm. The brush now **travels with
+  the hand**, in pieces of at most a quarter of the radius, and the patch is
+  the union of everything it swept over. Splitting rather than clamping,
+  because clamping would stop the cloth following the cursor.
+* **One relaxation pass per event could not keep up with a long stroke.** A
+  stroke sliding over a curved body builds a fold a little at a time, and no
+  single event is guilty of anything. Forty events of 1.2 cm diagonally:
+  **4** faces inside out at one pass, 2 at two, **0** at three. It is three
+  now, which costs 0.7 ms an event, 6.1 against 6.8 ms on 8066 vertices.
+* **A single jump bigger than the brush could still fold it**, and neither
+  fix above helps: sub-stepping cannot undo a fold that arrives as one step,
+  and each sub-step is innocent on its own. The drag is now checked against
+  the **start of the event** with `relax.unflip`, over the patch triangles
+  only so the cost follows the brush and not the mesh. One 15.6 cm diagonal
+  jump: 8 faces inside out before, **0** after.
+
+Where it stands after all three, with the shipped defaults: a 48 cm diagonal
+stroke, a 48 cm tangential stroke, a stroke pushed straight into the body and
+a single jump wider than the brush all end with **zero** faces inside out,
+and `test_brush.py` holds each of them. Twenty consecutive events of 4 cm, a
+hand flinging across the screen for 80 cm, still leaves 4. That one is on the
+roadmap.
+
+`relax._unflip` is now `relax.unflip`: it has a second caller.
+
+### 2026-12-18, the brush button lights up while the brush is running
+
+The panel is where the user clicked, so the panel is where they look for
+whether anything happened. The *Pull brush* button is now drawn depressed
+while the brush has the viewport, and the two lines under it change to say it
+is running and how to leave. A `brush_running` flag carries it, cleared first
+thing in `cleanup` so a teardown that throws cannot leave the button lit.
+
+### 2026-12-18, the brush after the first person used it
+
+The brush shipped earlier the same day and had never been used by a human.
+The first session with it found four things, and all four were real.
+
+* **The brush cursor was never drawn.** The draw callback compared
+  `bpy.context.area` with the area stored in `invoke` using `is`. Blender
+  builds a fresh Python wrapper around a non ID struct on every access, so
+  that comparison is always `False` and the callback returned before drawing
+  anything: no circle, no sign the brush was running at all. This is trap 5
+  in `docs/development.md`, written down months ago about vertex groups, and
+  it was walked into again. It compares by `==` now, and `test_brush.py`
+  reproduces the trap before checking the fix.
+* **There was no sign the brush was on and no sign of how to leave.** Esc and
+  right click always worked; nothing said so. The status bar did say so, at
+  the bottom edge of the screen, away from where the hand is and hidden
+  outright by some workspaces. There is now a line in the bottom left of the
+  viewport: *Drapy pull brush · Esc or right click to leave*, with the
+  controls under it and the mirror state when mirror is on.
+* **The cloth stayed where it was dropped.** `settle` called
+  `project_preserve` with `tighten=0.0` hard coded, the conservative mode that
+  corrects only a vertex violating the clearance, and a patch dragged into the
+  air violates nothing. New control, **Settle onto the body**, 1 by default:
+  the stroke says where the fabric goes, the body says how it sits there. On
+  the sphere fixture, a patch pulled 8 cm out settles at a mean radius of
+  0.4062 against 0.4502 before, with the skin plus clearance at 0.4040, and
+  the closest vertex at 0.4037, so it does not overshoot into the body. During
+  the drag it is still 0: the cloth has to follow the cursor.
+* **No mirror.** New **Mirror** switch. The stroke is reflected through the
+  garment's own local YZ plane rather than the world's, and both patches
+  settle in **one** solve over the union, so a stroke across the middle leaves
+  the seam on the middle instead of dragging it sideways.
+
+### 2026-12-18, a way back out
+
+* **Reset the garment**, a new button under *Fit to body*. The first time
+  Drapy changes a piece, by a fit or by the first brush stroke, it stores the
+  shape the garment arrived in as a `FLOAT_VECTOR` point attribute on the
+  mesh. The button puts every vertex back to it. On the mesh and not in the
+  scene so it survives save and load and travels with a copy of the object.
+* The snapshot is written once and never overwritten, so reset goes back to
+  the original and not back one step.
+* It refuses on a mesh whose vertex count changed since the snapshot, and says
+  why. The count is stored beside the attribute because the attribute alone
+  cannot tell: Blender resizes a point attribute along with the mesh, so after
+  a deletion the stored shape looks healthy, and vertices added later arrive
+  holding (0, 0, 0), which restoring would collapse onto the origin.
+* **A fit that changes nothing now says so.** Clicking *Fit to body* on a
+  piece that already meets the clearance everywhere looked like a button doing
+  nothing. It reports that there was nothing left to correct, and points at
+  Reset, Tighten and Minimum clearance.
+* `test_reset.py`, fourteen checks, and the suite is 20 files.
+
+### 2026-12-18, probes inside the faces
+
+* **A thin bone no longer passes between two garment vertices unnoticed.** The
+  fit used to ask its question about vertices only, and a face is a sheet
+  stretched between three of them: a wrist, a shin, a finger or the edge of a
+  shoulder blade narrower than the face it crosses went through with all three
+  corners comfortably outside, and no number of iterations found it. New stage,
+  `core/probes.py`, runs at the end of each cycle with the depenetration.
+* `BVHTree.overlap` names the faces the body actually crosses, which is exact:
+  two surfaces cannot pass through one another without their triangles meeting.
+  1.5 ms on a 48 thousand triangle garment when nothing crosses.
+* Each pierced face is subdivided in barycentric space and a cell is opened
+  unless a probe **proves** it clear, by the one-metre-per-metre bound on a
+  signed distance. The midpoints of the three edges are probed outright, since
+  a cell centroid is always interior and never lands on an edge.
+* Only a face whose three corners are all clear of the skin gets searched. One
+  with a corner already inside is not hidden from anything: the vertex stages
+  see it and ran first, so it gets four probes and no search. Worth 29.7 s
+  against 31.5 s on the bust fixture; most of the cost there is the real
+  work, since once the corners are pushed out the body is still coming
+  through between them.
+* The correction is a one-sided position constraint handed back to the three
+  corners, and where several probes touch a vertex the largest wins rather than
+  the mean. Averaging was measured and it stalls the solver.
+* Two new controls under *Depenetration*: **Probe inside the faces** (on) and
+  **Probe detail** (3). Level L resolves about one face width over 2^L.
+* `BVHTree.FromPolygons` is built from `tolist()` instead of a Python loop over
+  `tuple()`: 92 ms down to **19 ms** on 24 thousand vertices, tree identical.
+  The garment tree is rebuilt every iteration for `overlap`, so this is what
+  keeps the whole stage below the noise: 5.64 s with it off against 5.58 s at
+  level 3 on the 24 thousand vertex fixture.
+* `test_probes.py`, ten checks, starting with the one that matters most: on the
+  fixture **no vertex reads as inside the body**, and vertex depenetration
+  corrects nothing at all.
+* **What it is worth, on the bust fixture:** breast vertices left outside the
+  fabric go from 697 of 2065 to **0**, and the smallest triangle area improves
+  from 1.75e-06 to 6.47e-06. That fixture starts with the body 97 mm through
+  the cloth, so the fit there goes from 7.0 s to 29.7 s; four thousand faces an
+  iteration are genuinely crossed with every corner outside. On a garment that
+  starts outside the body the stage costs nothing measurable.
+* On the coat fixture, without the stage the body is **still coming through 20
+  faces after six iterations and stays there**. With it, zero from the first.
+* Consequence: **`Prevent flipping` no longer earns its 6%** when the probes
+  are on. It guarded relaxation stretching cloth over a relief it could not
+  cover; with the relief covered, the fold does not form. `test_dobra.py` now
+  measures the guard on both sides of the stage, so its original justification
+  stays tested. The default is unchanged.
+* Four tests changed numbers, none of them a regression: `test_bust.py`,
+  `test_marker.py` and `test_dobra.py` were measuring improvements in a
+  coverage figure that now sits at its floor, and `test_coat.py` defined "where
+  the penetration is" by the vertices inside the body, which is the very blind
+  spot this stage closes.
+
+### 2026-12-18, the logo
+
+* The logo landed in `docs/Logo/`, with a [README](docs/Logo/README.md) naming
+  the font, the three brand colours and what each file is. `drapy-badge.svg` is
+  now at the top of the project README.
+* The wordmark in `drapy-badge.svg` and `drapy-wordmark.svg` was **converted to
+  outlines**. It was live text in Poppins Bold, and GitHub has no Poppins, so
+  it rendered in whatever the reader's browser fell back to. Checked against
+  the original: same baseline, advance width 341.38 px against the 341.37 the
+  text box reported. `drapy-logo.ai` keeps the editable text.
+
 ### 2026-12-18, the interface in English
 
 * **The whole interface is now in English**: every property name and tooltip,

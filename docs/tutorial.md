@@ -197,17 +197,21 @@ needs a decision only you can make: a cuff that should sit above the wrist
 rather than below it, a hem caught on a hip, a collar that wants to be a
 little further from the neck. That is the brush.
 
-Open **Brush** in the sidebar and click **Brush de puxar**. The cursor turns
-into a circle and the viewport stays interactive: you can orbit with the middle
-mouse button and zoom while the brush is running, which matters on a closed
-garment, where no single angle shows the problem.
+Open **Brush** in the sidebar and click **Pull brush**. Three things tell you
+it is running: the button stays lit, a circle follows the cursor, which is the
+size of the area one stroke will grab, and a line in the bottom left corner of
+the viewport says so and says how to leave. The viewport stays interactive: you can orbit with the
+middle mouse button and zoom while the brush is running, which matters on a
+closed garment, where no single angle shows the problem.
 
 1. Point at the cloth and hold the left mouse button.
 2. Drag. The cloth inside the circle follows the mouse, falling off to nothing
    at the edge of the circle, and the solver runs behind the drag: it keeps the
    cloth off the body, keeps the edges from stretching past their limit and
    pushes back out anything you push in.
-3. Release. The patch gets a few more solver iterations to settle.
+3. Release. The patch gets a few more solver iterations to settle, and this
+   is where it lies back down onto the body. See *Settle onto the body* below
+   if you want it to stay exactly where you dropped it instead.
 4. **Esc** or right click leaves the brush. **Ctrl+Z** after that undoes the
    whole session of strokes, not one stroke at a time.
 
@@ -232,11 +236,33 @@ your hand a little, by exactly as much as the solver pulled back. That gap is
 the solver telling you the fabric does not reach: the edges are at their stretch
 limit, or the body is in the way.
 
-### The two settings worth touching
+### Both sides at once
+
+**Mirror** applies every stroke on the other side as well, reflected through
+the garment's own middle and not the world's, so a piece on a character
+standing off the origin still mirrors onto itself. Both sides settle in the
+same solve, which is why a stroke across the middle leaves the seam on the
+middle instead of dragging it sideways.
+
+### The settings worth touching
+
+**Settle onto the body** decides what happens when you let go. At 1, the
+default, the patch lies back down on the body at *Minimum clearance*: your
+stroke says **where** the fabric sits and the body says **how** it sits, which
+is what a fitting brush is for. At 0 the cloth stays exactly where your hand
+left it, floating in the air if that is where you dropped it, which is what you
+want when you are shaping a drape rather than fitting it. In between keeps part
+of the slack. During the drag it is always 0, otherwise the cloth would not
+follow the cursor.
 
 **Brush radius** is the size of the area one stroke grabs, in metres, and the
 wheel changes it anyway. The cost of a stroke follows this number and not the
 size of the garment, so a small radius stays smooth on a dense mesh.
+
+One thing worth knowing about long strokes: let go now and then. A stroke of
+half a metre or more without releasing the button is where the solver falls
+behind the hand and the cloth can fold over on itself. Releasing gives it the
+settle pass, and two strokes do the job of one long one.
 
 **Slack rings** is how many rings of vertices beyond the circle take part in
 the solve. They are where the stretch from the stroke goes. At zero the stretch
@@ -247,7 +273,24 @@ for most meshes, and raising it makes the stroke softer and slightly slower.
 the cloth still looks unsettled when a stroke ends, lower it if letting go feels
 sluggish on a heavy mesh.
 
-## 8. Reading a fit report
+## 8. Starting over
+
+The first time Drapy changes a piece, whether by **Fit to body** or by the
+first brush stroke, it keeps a copy of the shape the garment arrived in. It
+lives on the mesh itself, so it survives saving, closing and reopening the
+file, and it is copied along with the object.
+
+**Reset the garment**, under the fit button, puts every vertex back to that
+copy. Weights, modifiers and the skeleton are not touched: it only moves
+vertices. Use it when a fit went somewhere you do not want and you would rather
+start from the piece as it was modelled than keep correcting the result.
+
+Two things it will not do. It does not go back one step: there is one copy, the
+original, and it is never overwritten by a later fit. And if you edited the
+mesh after the snapshot, added or removed vertices, it refuses and says why,
+because there is no honest way to map the old positions onto the new vertices.
+
+## 9. Reading a fit report
 
 After **Fit to body** the status bar carries a one line summary and the Info
 editor keeps the whole thing. Worth knowing:
@@ -263,7 +306,7 @@ editor keeps the whole thing. Worth knowing:
   garment entirely. Check that the Empty is on the garment and not inside the
   body.
 
-## 9. A diagnostic for a session that is already going wrong
+## 10. A diagnostic for a session that is already going wrong
 
 `tools/diag_peito.py` is read only. It changes nothing and saves nothing. Open
 it in the Scripting workspace and hit Run, with Body and Garment already picked in

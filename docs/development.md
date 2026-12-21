@@ -100,7 +100,20 @@ These all happened. Each one cost at least an hour.
 
 5. **Do not compare Blender RNA with `is`.** `g.vertex_groups.active is vg` is
    always `False`, since Blender hands back a new Python wrapper on every
-   access. Compare by `.name`.
+   access. Compare by `.name`, or by `==`, which compares the underlying
+   pointer.
+
+   This one was walked into a second time, months after it was written down
+   here. The brush's draw callback held `op.area` from `invoke` and compared
+   it with `bpy.context.area` using `is`, so it returned before drawing
+   anything and the brush had no cursor at all for its whole first day. It is
+   `ops._same_area` now, and `test_brush.py` proves `is` fails on a non ID
+   struct before checking the fix, so the trap itself is in the suite.
+
+   Worth knowing which way it falls: an **ID** datablock (Object, Mesh, Scene)
+   does keep one Python instance, so `is` works there. Everything that is not
+   an ID (Area, Region, VertexGroup, RenderSettings) does not. That is why the
+   rule looks wrong half the time you test it.
 
 6. **Square brackets in a path break PowerShell.** A folder with brackets in
    its name turns into a wildcard pattern. Use `-LiteralPath`, which is why
@@ -145,6 +158,19 @@ These all happened. Each one cost at least an hour.
 15. **Compare performance in the same process, best of 3.** This machine varies
     enough that comparing across runs made a 10% change look like 3x.
 
+16. **Do not measure a fold against the original normal.** Cloth dragged a
+    third of the way round a body has every right to have rotated past 90
+    degrees without being inside out, and a test that counts that as a flip
+    reports failures that are not there. Count faces whose normal points
+    **back at the body**. Both metrics were run side by side on the brush and
+    they disagreed on exactly the triangles that mattered.
+
+17. **One cause is rarely the cause.** The brush turned cloth inside out for
+    three unrelated reasons at once: the drag jumping to the end of the mouse
+    move, one relaxation pass per event being too few for a long stroke, and a
+    single jump bigger than the brush. Each fix leaves the other two
+    untouched, and the first one measured looked like the whole story.
+
 ## Roadmap
 
 In the order it should be taken, one step at a time, with the whole suite run
@@ -186,6 +212,116 @@ What is still open on it:
   heavy mesh that shows up as a pause when you let go; it has not been measured
   as a problem yet.
 
+### Adaptive barycentric probes, done
+
+Landed on 2026-12-18, chosen by the user from the four rewrites below. The
+design is written up in [algorithm.md](algorithm.md#5-probes-inside-the-faces-coreprobespy)
+and the measurements that decided every part of it are kept there, because they
+are what any future change has to beat. The short version: `BVHTree.overlap`
+names the faces the body actually crosses, each one is subdivided in barycentric
+space until a probe is **proved** clear by the one-metre-per-metre bound on a
+signed distance, and the correction goes back to the three corners as a
+one-sided position constraint, combined by maximum rather than by mean.
+
+Three things were got wrong on the way in and are worth not repeating:
+
+* **Stopping at the first penetrating probe** stalls the solver. It samples the
+  same centroid every iteration, asks for the same shortfall, and the piece
+  settles short of the skin for good.
+* **Averaging the corrections** is worse than useless. A face that is mostly
+  clear drags the mean below what its deepest spot asked for: 5.9 mm of lift
+  against 10.9 mm for the maximum rule, at the same depth.
+* **A long needle cannot be un-pierced.** The push is along the body's normal,
+  which on a needle is almost horizontal, so the cloth slides around it rather
+  than off it. The stage resolves shallow penetration, which is the only kind
+  the solver produces.
+
+**`Prevent flipping` is now a safety net for a case that no longer arises**,
+and that was measured on 2026-12-18 rather than assumed. On the bust fixture,
+default relaxation, with the probes on: 536 inverted triangles with the guard
+against 515 without, smallest area 6.15e-06 against 6.16e-06, and 9% of the
+time. It neither helps nor hurts. With the probes **off** it is still worth
+what it always was: at 20 relaxation iterations, smallest area 2.20e-06 with
+it against 1.66e-07 without, a thirteenfold save.
+
+It stays on by default, deliberately. The probes have a checkbox, so the
+configuration where the guard matters is one click away, and removing a safety
+net on the evidence of a single fixture is not a trade worth 9% of a stage that
+costs 0.3 s on an ordinary fit. Tying the two controls together was considered
+and dropped: a checkbox that quietly changes meaning because of another
+checkbox is worse than the 9%.
+
+What is still open on it:
+
+* **Proximity is not covered, only crossing.** A face whose middle comes within
+  the margin of the body without crossing it is not reported, because `overlap`
+  cannot grow the body by the margin. The vertex test has the same gap, and the
+  solver walking into penetration gradually is what makes it tolerable.
+* **The brush does not probe.** `core/brush.py` solves a patch and would need a
+  garment tree per stroke. Nobody has asked, and a stroke is a human saying
+  where the cloth goes.
+* **The garment tree is rebuilt every iteration** for the `overlap` call. At 19
+  ms on 24 thousand vertices it is not worth caching yet.
+
+### The brush after its first real session, done
+
+Landed on 2026-12-18, the same day the brush shipped, after the first person
+used it. Four findings, all of them real, written up in
+[algorithm.md](algorithm.md#the-drag-is-free-the-release-is-a-fit) and in the
+changelog: the cursor was never drawn (trap 5 again), nothing said the brush
+was running or how to leave, the cloth stayed where it was dropped, and there
+was no mirror.
+
+The lesson worth keeping is not any of the four. It is that a modal operator
+cannot be tested headless, so **everything about it that can be pulled out
+into plain numpy has to be**, and everything that cannot has to be looked at
+by a human before it is called done. Three of the four findings were in the
+twenty lines that `--background` never runs.
+
+A second session the same day reported the brush turning cloth inside out:
+patches of red in the face orientation overlay. Three separate causes, three
+separate answers, all of them measured and written up in
+[algorithm.md](algorithm.md#three-different-ways-a-stroke-folds-and-three-different-answers).
+The lesson there is the table itself: the obvious single fix would have been
+more relaxation, and more relaxation does nothing at all for two of the three.
+
+What is still open on it:
+
+* **No stroke by stroke undo**, unchanged. See the brush section above.
+* **No smoothing or pinning mode**, unchanged. Nobody has asked yet.
+* **A sustained sprint still folds the cloth.** Twenty consecutive events of
+  4 cm, 80 cm of travel without letting go, leaves about four faces inside
+  out. The number is in `test_brush.py` as a measurement, not as a promise.
+  Fixing it properly means recognising an everted dimple, which is a patch of
+  cloth that agrees with itself: only the body can say it is wrong, so it
+  wants a body query per face and belongs with self collision below.
+* **The banner is drawn at a fixed size.** `blf.size(0, 13)` ignores the
+  interface scale, so on a high DPI screen it is small. It has not been seen
+  on one yet.
+* **Mirror doubles the patch and so doubles the cost of a stroke.** On the
+  measurements above that puts a 10 cm brush at around 120 ms, which is below
+  the useful frame rate. Nobody has brushed with mirror on a heavy mesh yet.
+
+### Reset the garment, done
+
+Landed on 2026-12-18, out of the same session: the user asked for a way to
+start the piece over. The snapshot is a `FLOAT_VECTOR` point attribute written
+on the first fit or the first brush stroke and never overwritten.
+
+The part worth not getting wrong again: **a point attribute cannot tell you
+the mesh changed**. Blender resizes it along with the mesh, so after deleting
+a vertex the stored shape has exactly as many entries as the mesh and passes
+every length check, while vertices added later arrive holding `(0, 0, 0)` and
+restoring those collapses them onto the origin. The vertex count is stored
+beside it in a mesh custom property, and that is what the refusal is based on.
+
+What is still open on it:
+
+* **It restores positions only.** A fit that also transferred weights or added
+  an Armature modifier is not undone by it, and the button says so.
+* **There is no way to drop the snapshot** short of deleting the attribute by
+  hand in the spreadsheet. It costs 12 bytes a vertex and nobody has minded.
+
 ### Larger rewrites, only after that
 
 Each of these replaces a stage, so each needs its own decision.
@@ -196,9 +332,6 @@ Each of these replaces a stage, so each needs its own decision.
 * **ARAP by SVD** (Sumner et al. 2007) in place of the PBD edge plus curvature
   relaxation.
 * **Self collision.** There is nothing at all right now.
-* **Adaptive barycentric probes**, subdividing only the triangles that actually
-  cross the body. Today the fit only tests **vertices**, so a thin bone can pass
-  between two garment vertices unnoticed.
 
 ### Documentation and interface
 
@@ -216,3 +349,15 @@ Each of these replaces a stage, so each needs its own decision.
 * The tutorial has no screenshots yet. The panel sections and the Empty
   placement for the bust marker are the two places where a picture would save
   the most words.
+* **Media for the README, planned 2026-12-18.** The logo went in at the top
+  (`docs/Logo/drapy-badge.svg`). Still to come, once the user has recorded it:
+  a short clip of a fit running, directly under the logo, and stills through
+  the rest of the page. Notes for whoever places them:
+  * A clip uploaded by dragging it into a GitHub comment gets a
+    `user-attachments` URL that renders as a real player when pasted on a line
+    of its own. That keeps it out of the repository, which matters: a video
+    committed here is cloned by everyone who only wants the addon.
+  * A short GIF plays without a click and survives on mobile, so it reads
+    faster than a player for a before-and-after of *Dress*. No sound, and the
+    file grows quickly, so keep it to a few seconds.
+  * Stills belong in `docs/`, next to the tutorial that refers to them.

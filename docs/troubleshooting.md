@@ -47,6 +47,95 @@ its own.
 the cloth does not, that is correspondence. Region pairing is what fixes it, and
 it takes the weight going to chest bones from 63% to 100%.
 
+## A bone comes through the fabric and no vertex is inside the body
+
+A wrist, a shin, a finger, the edge of a shoulder blade: anything narrower than
+the face it comes through passes between two garment vertices, with all three
+corners of the face comfortably outside. The vertex test cannot see it, so
+raising *Margin* or adding iterations changes nothing.
+
+That is what *Depenetration > Probe inside the faces* is for, and it is on by
+default. If it is on and something still shows through:
+
+1. Raise **Probe detail**. Each level finds something half as wide as the last,
+   and the default of 3 resolves about an eighth of the width of the face. A
+   coarse garment with very large faces needs 4 or 5.
+2. Check that **Depenetrate** itself is on. The probes are part of that stage
+   and its checkbox turns them off with it.
+3. If the bone is through the cloth by centimetres rather than millimetres, no
+   depenetration will fix it, probes included: the push is along the body's
+   normal, and on something long and thin that normal is nearly sideways, so
+   the cloth slides around the bone instead of coming off it. Move the garment
+   out by hand first, or use the brush, and fit again from there.
+
+## I clicked the brush and nothing happened: no circle, no way out
+
+Up to and including the first build of 2026-12-18, the brush drew no cursor at
+all. The draw callback compared the viewport it was drawing into with the one
+the brush started in using `is`, which is never true for a Blender area, so it
+returned before drawing anything. Esc and right click did work the whole time;
+nothing on screen said so.
+
+Fixed the same day. If you still see it, you are running the old copy:
+**restart Blender**, or press F3 and run *Reload Scripts*. Editing the source
+is not enough, see
+[the last entry on this page](#nothing-i-change-in-the-source-has-any-effect).
+
+What it looks like now: a circle on the cursor, and a line in the bottom left
+of the viewport reading *Drapy pull brush · Esc or right click to leave*.
+
+## I pulled the cloth and it stayed in the air instead of fitting
+
+Check **Settle onto the body** in the *Brush* section. At 1, the default, the
+patch lies back down on the body when you let go: your stroke decides where
+the fabric sits and the body decides how. At 0 it stays exactly where your
+hand left it, which is the old behaviour and is deliberate for shaping a
+drape.
+
+During the drag itself the cloth always follows the cursor. The fitting
+happens on release, so a stroke you are still holding is supposed to look
+loose.
+
+## Fit to body does nothing, whatever I change
+
+If the report says nothing moved, nothing needed to move: the piece already
+meets the minimum clearance everywhere, and the fit only corrects what is in
+violation. It is not a button that failed.
+
+Three ways on from there, in the order worth trying:
+
+1. **Reset the garment**, under the fit button, and start the fit over from
+   the shape the piece arrived in. Use this when the current result is wrong
+   rather than merely unfinished.
+2. Raise *Fit > Tighten* above 0 to take the slack in as well. At 0 a
+   comfortable vertex is never touched, which is what makes coats keep their
+   drape and what makes the fit look inert on a piece that is already fitted.
+3. Raise *Fit > Minimum clearance* if the problem is skin showing through
+   rather than the piece being loose.
+
+Turning the section checkboxes off does not make the fit do more work. They
+switch stages off, so an unchecked panel is a fit with fewer stages, not a
+different one.
+
+## Red patches appear where I brushed
+
+That is Blender's **face orientation** overlay telling you the cloth there is
+inside out: its normal points back at the body instead of away from it. Up to
+the first builds of 2026-12-18 the brush produced them three different ways,
+and all three are fixed. **Restart Blender** if you are still seeing them on
+an ordinary stroke.
+
+One case is deliberately still open: flinging the cursor across the screen for
+the better part of a metre in one continuous stroke. Measured, twenty events
+of 4 cm each still leave about four faces inside out. If you need that much
+travel, let go and take it in two strokes, which also gives the solver the
+settle pass it gets on release.
+
+To clear a patch that is already inside out: brush it gently in the opposite
+direction, or **Reset the garment** and fit again. There is no repair pass
+that finds an everted dimple on its own, because an everted dimple agrees
+with itself and only the body can say it is wrong.
+
 ## The brush does not pull the cloth as far as I drag
 
 Expected. The cloth stops where the solver says the fabric cannot go any

@@ -140,6 +140,18 @@ the honest measure (`test_bust.py::uncovered`, which looks from the body's side)
 | stiff spring (before) | 835 / 2065 | 3.43x | 1.88x | 0.32x |
 | band 0.65 to 1.6 | 694 / 2065 | 3.26x | 2.32x | **0.10x** |
 | **band 0.95 to 1.6** | **702 / 2065** | 3.25x | **1.74x** | **0.34x** |
+
+> These uncovered counts were all measured **before stage 5 existed**, and they
+> are kept as the record of what the band itself bought. With probes inside the
+> faces, all three configurations now end at 0 uncovered on this fixture,
+> including the stiff spring, so that column no longer separates anything. The
+> body was leaving through the gaps between vertices, and no amount of give in
+> the springs was ever going to be what closed that.
+>
+> What still justifies the band is the distortion columns: p99 stretch of 1.74x
+> against 2.60x for loosening the spring outright. The peak column is a tie
+> within noise and always was, because the maximum lives on the fixture's
+> shortest edge, 2.0 mm, where a 4x ratio is 8 mm of movement.
 | loose spring (*Stretch* = 0) | 678 / 2065 | 3.87x | 2.60x | n/a |
 
 Two conclusions that cost measurement:
@@ -209,6 +221,133 @@ just pushed out of. `tests/test_dobra.py` locks that zero in place.
 Vertices on the wrong side of the body's normal get pushed out, with a
 configurable margin. Height falloff reduces the correction in the lower and
 upper bands of the garment, which is where hems and cuffs are.
+
+## 5. Probes inside the faces (`core/probes.py`)
+
+Everything above asks the same question about a **vertex**: which side of the
+skin is it on. That question has a blind spot. A face is a sheet stretched
+between three vertices, and the body can come through the middle of that sheet
+with all three corners comfortably outside. Anything narrower than the face it
+crosses goes through unnoticed, and no number of extra iterations finds it,
+because the solver is never told to look. A wrist, a shin, a finger, the ridge
+of a shoulder blade.
+
+Testing points inside every face would be absurd, so the work is spent only
+where it can pay.
+
+### Which faces: ask for the crossings, do not guess
+
+Two surfaces cannot pass through one another without their triangles
+intersecting, so `BVHTree.overlap` between the garment and the body names
+exactly the faces at risk, however thin the bone and however far its tip ends
+up from any garment vertex. It is cheap: on a 48 thousand triangle garment
+against a body of the same size, 1.5 ms when nothing crosses and 11 ms with 888
+faces pierced.
+
+What it does **not** report is a body that merely comes close to the inside of
+a face without crossing it, and closing that would mean growing the body by the
+margin, which `overlap` cannot do. In practice it does not matter: the solver
+walks into penetration over its iterations rather than jumping into it, so
+every crossing is caught in the cycle it is born in, while it is still a
+millimetre or two deep.
+
+That last point is not a detail. The correction pushes along the body's normal,
+and on a long needle that normal is almost horizontal, so the cloth slides
+sideways around the needle instead of coming off it. **A deep puncture has no
+small motion that undoes it.** What this stage resolves is shallow
+penetration, which is the only kind the solver produces.
+
+### How finely: a bound, not a guess
+
+Each pierced face is subdivided in barycentric space, four children at a time,
+and a child is opened unless it is **proved** clear. A signed distance to a
+surface changes by at most one metre per metre travelled, so a probe that is
+clear by more than its cell is wide proves the whole cell clear, and nothing
+weaker does. A cell that is already penetrating gets opened too: stopping at
+the first probe that reports penetration costs nothing on the pass but stalls
+the solver, because the correction is then only as big as that one probe asked
+for, the next iteration samples the very same centroid and asks for the very
+same amount, and the piece settles short of the skin for good.
+
+A cell's centroid is always strictly interior, so no cell at any depth puts a
+probe on an **edge** of the face, and the vertex stages are no help there since
+they test the corners and not the span between them. The midpoints of the three
+edges are therefore probed outright, as cells of no area, which cost one probe
+each and never refine.
+
+What a level buys is resolution: probes of level L sit about one face width
+over 2^L apart, so finding something of width w in a face of width W takes
+roughly `log2(W / w)` levels, with the solver's own iterations worth about one
+more. Measured on a 20 mm bone end through a 100 mm face, where 17 mm of lift
+was needed:
+
+| Levels | Probes | Lift | Still coming through |
+|---|---|---|---|
+| 0 | 4 | 10.9 mm | yes |
+| 2 | 24 | 10.9 mm | yes |
+| 3 | 76 | 14.2 mm | yes, but the pipeline clears it |
+| 4 | 212 | **17.3 mm** | no |
+| 5 | 644 | 17.8 mm | no |
+
+Hence the default of 3. On a real garment the faces are usually smaller than
+the bones and level 0 would do; 3 is there for a coarse piece, and it is close
+to free because a level is only ever spent on a face that is pierced and not
+yet proved clear.
+
+### Handing the correction back to the corners
+
+A probe asks for one thing: move me out to the margin, along the body's normal.
+Against the three corners of the face that is
+
+```
+n . (b . X)  >=  n . surface + margin
+```
+
+an ordinary one-sided position constraint with the barycentric coordinates `b`
+for its gradient, and the smallest move that satisfies it gives each corner
+`b_k / (b . b)` of the correction. At a centroid that is the whole correction
+for all three corners; at a probe sitting in a corner it is the whole
+correction for that corner and nothing for the other two, which is right and is
+not what a plain barycentric split would have done.
+
+Where several probes want a say in the same vertex, the **largest** correction
+wins, not their average. Each one is a floor and not a target, so over-serving
+one is free while averaging them serves none. Averaging was tried and measured:
+it is worse than useless, because a face that is mostly clear drags the mean
+below what its deepest spot asked for. On the fixture it lifted 5.9 mm where
+the maximum rule lifted 10.9 mm at the same depth, and the solver stalled
+inside the skin.
+
+### What it changed, and what it costs
+
+On the bust fixture of `test_bust.py`, where the garment starts with the body
+97 mm through the cloth across the whole chest:
+
+| | Without stage 5 | With it |
+|---|---|---|
+| Breast vertices left outside the fabric, of 2065 | 697 | **0** |
+| Smallest triangle area | 1.75e-06 | 6.47e-06 |
+| Fit, 6 iterations | 7.0 s | 29.7 s |
+
+The coverage column is the headline. It is the number the paired region, the
+free length band and the bust marker were all built to push down, and it goes
+to zero, because it was never only a question of pulling harder: the body was
+coming through **between** the vertices, where nothing was looking.
+
+The time is the honest price and it is not waste. Four thousand faces an
+iteration are crossed there with every corner of them clear of the skin, so
+four thousand faces an iteration genuinely need searching. On a garment that
+starts outside the body the stage costs nothing measurable, which is the case
+in `test_perf.py` above.
+
+One consequence worth knowing: **`Prevent flipping` no longer earns its 6%**
+when this stage is on. The guard was there for relaxation stretching cloth
+over a relief it could not cover, which is where triangles folded. With the
+relief covered, relaxation is not asked to do the impossible and the fold does
+not form. Measured at 20 relaxation iterations: without the probes the guard
+takes the smallest area from 1.7e-07 to 2.2e-06, a thirteenfold save; with the
+probes, ungarded is already 5.7e-06. `test_dobra.py` locks both halves of that,
+so the guard's original justification stays tested.
 
 ## The bust: a marker, not painting
 
@@ -357,6 +496,99 @@ nowhere near the stroke that caused it.
 A bit identical result is a promise the user can rely on after they have spent
 an hour placing the rest of the garment.
 
+### The brush travels, it does not teleport
+
+The falloff is a smoothstep over the radius, so the steepest part of it rises
+at `1.5 / radius`. Drag the brush sideways by `d` in one go and the cloth
+under that part is sheared by `1.5 d / radius`: at `d = radius / 1.5` the
+triangles there are squashed flat, and past it they turn inside out. The first
+user of the brush saw exactly that, as patches of red in Blender's face
+orientation overlay.
+
+Measured on the sphere fixture with a 6 cm radius, one tangential drag: 3 cm
+flips nothing, 5 cm flips 2 triangles, 8 cm flips 8. The predicted limit, 4
+cm, sits where the measurement does.
+
+So a mouse move is **split** rather than clamped, into pieces of at most a
+quarter of the radius, with the brush centre advancing along with each piece,
+which is the same thing as more mouse events arriving. Clamping was the
+obvious alternative and it is the wrong one: the cloth would stop following
+the cursor, and following the cursor is the entire gesture. The patch is then
+the union of everything the brush swept over rather than where it started,
+and the weights come from where the cloth is at that piece, so fabric that is
+already following keeps following.
+
+### Three different ways a stroke folds, and three different answers
+
+The counting below is of faces whose normal ends up pointing **back at the
+body**, not of faces whose normal rotated more than 90 degrees from where it
+started. The second measure is wrong here, and tempting: cloth dragged a
+third of the way round a sphere has every right to have turned round with it.
+
+| What folds it | What fixes it | Why neither of the others does |
+|---|---|---|
+| One event moving further than the falloff can stretch | Sub-stepping, above | The relaxation is downstream of a fold that already happened |
+| A long stroke building a fold a little at a time | `relax_iterations` 3 instead of 1 | No single event is guilty, so a per event guard sees nothing wrong |
+| A single jump wider than the brush, a warped cursor or a zoom mid stroke | `relax.unflip` against the start of the event | Sub-stepping cannot undo a fold that arrives as one step, and each sub-step is innocent on its own |
+
+The middle row, forty events of 1.2 cm diagonally across the sphere: **4**
+faces inside out at one relaxation pass per event, 2 at two, **0** at three.
+Three costs 0.7 ms an event, 6.1 ms against 6.8 ms on 8066 vertices. Four buys
+almost nothing more.
+
+The third row is why `relax.unflip` is checked against the positions at the
+**start of the whole event** and not against the previous sub-step, and why it
+is given only the patch's triangles: the cost then follows the brush and not
+the mesh. One 15.6 cm diagonal jump goes from 8 faces inside out to zero.
+
+What is left after all three, and it is in `test_brush.py` as a measurement
+rather than as a promise: twenty consecutive events of 4 cm, which is a hand
+flinging across the screen for 80 cm, still ends with 4 faces inside out. It
+is on the roadmap, with self collision, because an everted dimple is a patch
+of cloth agreeing with itself and only the body can say it is wrong.
+
+### The drag is free, the release is a fit
+
+The first person to use the brush said the cloth stayed where they left it,
+and that this was not what a fitting brush should do. They were right, and the
+cause was a single hard coded argument: `settle` called `project_preserve`
+with `tighten=0.0`, which is the conservative mode that corrects only a vertex
+violating the minimum clearance and leaves a comfortable one alone. A patch
+dragged out into the air is comfortable. It has no reason to come back.
+
+It is now a parameter, and the two phases of a stroke use different values.
+
+| Phase | `tighten` | Why |
+|---|---|---|
+| During the drag | 0, always | The cloth has to follow the cursor. Anything else and the gesture does not read as a drag at all: you pull, and the fabric argues with you at 60 fps. |
+| On release | `Settle onto the body`, 1 by default | The hand has said where the fabric goes. The body says how it sits there. |
+
+Measured on the sphere fixture in `test_brush.py`, pulling a patch 8 cm
+straight out from a body of radius 0.40 with a 4 mm clearance, then settling
+it for 8 iterations: mean radius **0.4502** with the old behaviour against
+**0.4062** with the new one, and the skin plus clearance is at 0.4040. The
+closest vertex ends at 0.4037, so tightening does not push the cloth through
+the skin on the way down.
+
+The control is kept rather than hard wired to 1 because shaping a drape and
+fitting a drape are different jobs, and the second one is not always the one
+being done.
+
+### Mirroring is one solve, not two
+
+With **Mirror** on, the stroke is reflected through the garment's **local** YZ
+plane, `M · diag(-1, 1, 1) · M⁻¹` where `M` is the garment's world matrix.
+Through the object's own plane and not the world's, because a character
+standing off the origin still has a left and a right and they are its own.
+
+Both patches are then unioned into one core and one halo, and `settle` runs
+**once** over the union. Running the two strokes in sequence would be simpler
+and wrong near the middle: the second patch would see a mesh the first had
+already moved, pin it as part of its halo, and leave a step down the centre
+seam. The two drags add rather than compete, so on the centre line the
+mirrored x components cancel exactly and a symmetric pull leaves the seam on
+the seam.
+
 ### What runs where
 
 Everything in `core/brush.py` is numpy plus BVH queries and has no interface, so
@@ -385,6 +617,14 @@ Measured on one machine, 6 iterations:
 
 It scales linearly. The BVH queries are a Python loop, and that is where the
 time goes.
+
+Probing inside the faces is below the noise on a mesh of that size: 5.64 s with
+the stage off against 5.58 s at level 3, on the 24 thousand vertex fixture of
+`test_perf.py`. Two things pay for it. Only pierced faces are probed at all,
+and `BVHTree.FromPolygons` got three times faster on the way in - the garment
+tree is rebuilt every iteration for the `overlap` call, and building it from
+`tolist()` instead of a Python loop over `tuple()` took 92 ms down to 19 ms on
+24 thousand vertices, with the tree coming out identical.
 
 Cost of the three robustness features, measured in one process, best of 3, on
 24 thousand vertices:

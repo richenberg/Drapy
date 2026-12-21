@@ -18,6 +18,7 @@ Body mesh + garment mesh
         |
         v
   projection  ->  rigidity  ->  relaxation  ->  depenetration     (short cycles)
+                                                  + probes inside the faces
         |
         v
   weight transfer
@@ -37,6 +38,13 @@ Body mesh + garment mesh
   interpolation is in doubt.
 * Lets you pull a spot into place by hand with a brush, solving only the
   brushed patch so the rest of the garment stays exactly where you left it.
+  The stroke says where the fabric goes, the body says how it sits there, and
+  one drag can be mirrored onto the other side.
+* Keeps the shape the garment arrived in, so one button puts it back and you
+  can start the fit over instead of correcting a result you do not want.
+* Catches what passes **between** two garment vertices, by probing inside the
+  faces the body actually crosses. A wrist or a shin narrower than the face it
+  comes through is invisible to a test that only looks at vertices.
 
 ## What it does not do
 
