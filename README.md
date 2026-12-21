@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/Logo/drapy-badge.svg" alt="Drapy" width="180">
+</p>
+
 # Drapy
 
 A Blender addon that fits 3D clothing to a character body and transfers skinning
