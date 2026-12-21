@@ -750,6 +750,8 @@ class DR_OT_fit(Operator):
                     shape_strength=s.shape_strength,
                     shape_rings=s.shape_rings,
                     shape_iterations=s.shape_iterations,
+                    relax_method=s.relax_method,
+                    arap_strength=s.arap_strength,
                     relax_iterations=s.relax_iterations,
                     stretch_stiffness=s.stretch_stiffness,
                     bend_stiffness=s.bend_stiffness,
@@ -803,6 +805,8 @@ class DR_OT_fit(Operator):
                if report.probed_faces else "")
             + (f", local shape held on {report.shape_regions} patch(es)"
                if report.shape_regions else "")
+            + (", relaxed as rigid as possible"
+               if s.relax_method == "arap" else "")
             + (f", {bust_note}" if bust_note and bust_note != BUST_NO_BODY else "")
             + (", in the rest pose" if rested else "")
         )

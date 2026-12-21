@@ -5,6 +5,40 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, as rigid as possible, an alternative relaxation
+
+The second of the three larger rewrites. `core/arap.py`, Sorkine and Alexa 2007
+with the local rotations of Sumner et al. 2007: one rotation per vertex fitted
+to its own one ring, then a sweep that moves every vertex towards what its
+neighbours' rotations ask for. Chosen with *Relaxation > Method*, which now
+offers **Springs** (the default, unchanged) and **As rigid as possible**.
+
+* **It was built as an alternative, not as the replacement the roadmap called
+  for.** The roadmap said ARAP in place of the PBD relaxation. The measurement
+  said otherwise. On a flat sheet pushed out of square it beats the springs on
+  shear (0.00330 against 0.00349) and on mean edge error (0.0689 against
+  0.0740), and never compresses an edge. On the bust fixture it loses on
+  everything but coverage: shear 0.00526 against 0.00416, p99 stretch 2.16x
+  against 1.89x, and 824 vertices needing depenetration against 349. Removing
+  the springs would have given back what the free edge length band was measured
+  to buy.
+* It holds one thing where the springs hold two. Edge length and curvature both
+  follow from the rest shape of a one ring under a rotation, and so does
+  **shear**, which the springs never held. It has no band, so it asks for the
+  rest shape back everywhere at full strength.
+* Blender ships numpy without scipy, so there is no sparse factorisation here.
+  The global step is a Jacobi sweep over the weighted Laplacian, which
+  converges slowly on purpose and is tolerable because the stage runs inside
+  the fit's own cycles.
+* Cotangent weights from the rest shape, computed once per fit and **clamped at
+  zero**: a negative weight in a Jacobi sweep pushes a vertex away from the
+  energy's minimum and does not converge. On the flat test sheet 900 of 2760
+  weights are clamped, all of them the grid's right angle corners.
+* Costs 13.2 ms for the weights once, then 62.9 ms a cold pass and 35.9 ms warm
+  at 14400 vertices, against 24.7 ms for the springs. The rotations are warm
+  started from the previous pass, as in shape matching.
+* `tests/test_arap.py`, 21 checks, with the fixed point first.
+
 ### 2026-12-21, overlapping shape matching, off by default
 
 The first of the three larger rewrites on the roadmap. `core/shapematch.py`,

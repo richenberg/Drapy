@@ -360,21 +360,29 @@ class DR_PT_relax(DrapyPanelBase, Panel):
         layout.use_property_split = True
         s = context.scene.drapy
 
+        springs = s.relax_method == "springs"
+
         col = layout.column()
+        col.prop(s, "relax_method")
         col.prop(s, "relax_iterations")
-        col.prop(s, "stretch_stiffness")
-        col.prop(s, "bend_stiffness")
+        if springs:
+            col.prop(s, "stretch_stiffness")
+            col.prop(s, "bend_stiffness")
+        else:
+            col.prop(s, "arap_strength")
         col.prop(s, "limit_fold")
 
         # The band is the bulge coverage lever and it lives away from the
         # spring on purpose: confusing the two is what cost a measurement on
-        # the bust.
-        box = layout.box()
-        box.label(text="Free edge length band")
-        col = box.column()
-        col.prop(s, "stretch_min")
-        col.prop(s, "stretch_max")
-        col.prop(s, "stretch_inner")
+        # the bust. As rigid as possible has no band at all, so the box goes
+        # away rather than sit there doing nothing.
+        if springs:
+            box = layout.box()
+            box.label(text="Free edge length band")
+            col = box.column()
+            col.prop(s, "stretch_min")
+            col.prop(s, "stretch_max")
+            col.prop(s, "stretch_inner")
 
 
 class DR_PT_depen(DrapyPanelBase, Panel):

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import depen, probes, project, relax, rigidity, shapematch
+from . import arap, depen, probes, project, relax, rigidity, shapematch
 from .meshdata import Topology, normalize, vertex_normals
 
 
@@ -48,6 +48,11 @@ class FitSettings:
     shape_iterations: int = 1
 
     # Relaxation
+    # Which relaxation runs: "springs", the PBD edge length band plus
+    # curvature, or "arap", as rigid as possible. See `arap.py` for what
+    # each one holds and what it gives up.
+    relax_method: str = "springs"
+    arap_strength: float = 1.0
     relax_iterations: int = 4
     stretch_stiffness: float = 0.5
     bend_stiffness: float = 0.15
@@ -101,6 +106,7 @@ class FitReport:
     rigid_verts: int = 0
     shape_regions: int = 0
     shape_fallbacks: int = 0
+    arap_fallbacks: int = 0
     shape_move: float = 0.0
     depenetrated: int = 0
     probed_faces: int = 0
@@ -189,6 +195,12 @@ def fit(
         shape_weights = 1.0 - np.clip(rigid, 0.0, 1.0)
     shape_warm = None
 
+    # --- ARAP, when it is the chosen relaxation (weights from rest, once) ---
+    cotangents = None
+    if settings.relax_method == "arap" and len(garment_tris):
+        cotangents = arap.cotangent_weights(rest, garment_tris, garment_edges, n)
+    arap_warm = None
+
     attenuation = depen.height_attenuation(
         rest, axis=2,
         lower_fade=settings.depen_lower_fade,
@@ -256,18 +268,30 @@ def fit(
             report.shape_move = max(report.shape_move, moved)
 
         # 3. relaxation, with the rigid vertices anchored
-        proposed = relax.relax(
-            proposed, rest, garment_edges, topo,
-            iterations=settings.relax_iterations,
-            stretch_stiffness=settings.stretch_stiffness,
-            bend_stiffness=settings.bend_stiffness,
-            pinned=rigid,
-            stretch_min=settings.stretch_min,
-            stretch_max=settings.stretch_max,
-            stretch_inner=settings.stretch_inner,
-            tris=garment_tris,
-            limit_fold=settings.limit_fold,
-        )
+        if cotangents is not None:
+            proposed, arap_warm, fell_back = arap.relax_arap(
+                proposed, rest, garment_edges, topo, garment_tris,
+                iterations=settings.relax_iterations,
+                strength=settings.arap_strength,
+                pinned=rigid,
+                weights=cotangents,
+                limit_fold=settings.limit_fold,
+                warm=arap_warm,
+            )
+            report.arap_fallbacks += fell_back
+        else:
+            proposed = relax.relax(
+                proposed, rest, garment_edges, topo,
+                iterations=settings.relax_iterations,
+                stretch_stiffness=settings.stretch_stiffness,
+                bend_stiffness=settings.bend_stiffness,
+                pinned=rigid,
+                stretch_min=settings.stretch_min,
+                stretch_max=settings.stretch_max,
+                stretch_inner=settings.stretch_inner,
+                tris=garment_tris,
+                limit_fold=settings.limit_fold,
+            )
 
         # 4. depenetration
         if settings.depenetrate:

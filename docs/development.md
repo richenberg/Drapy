@@ -14,6 +14,7 @@ drapy/              the addon, and the only folder Blender needs
     rigidity.py     stage 2, Kabsch per cluster
     shapematch.py   stage 2b, overlapping shape matching, off by default
     relax.py        stage 3, PBD edge and curvature
+    arap.py         stage 3, alternative, as rigid as possible
     depen.py        stage 4, push out what got in
     probes.py       stage 5, probes inside the faces
     markers.py      the bust marker maths
@@ -21,7 +22,7 @@ drapy/              the addon, and the only folder Blender needs
     posewarp.py     skin and unskin, bake to rest pose
     weights.py      weight transfer with uncertainty
     pipeline.py     FitSettings, fit(), FitReport
-tests/              21 headless tests, run through Blender
+tests/              22 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
@@ -374,12 +375,55 @@ What is still open on it:
   mesh's one ring is a few millimetres across, and that case is not in any
   fixture.
 
+### As rigid as possible, done, and also off by default
+
+Landed on 2026-12-21, the second of the three larger rewrites. `core/arap.py`,
+the *Method* control in the Relaxation panel, and `test_arap.py` with 21
+checks. The design and every measurement are in
+[algorithm.md](algorithm.md#as-rigid-as-possible-the-alternative-corearappy).
+
+It was built as an alternative behind a control and **not** as a replacement
+for `relax.py`, which is what the roadmap originally said, and the measurement
+is why. On a flat sheet pushed out of square it beats the springs on shear
+(0.00330 against 0.00349) and on mean edge error (0.0689 against 0.0740), and
+never compresses an edge at all. On the bust fixture it loses on everything but
+coverage: shear 0.00526 against 0.00416, p99 stretch 2.16x against 1.89x, and
+824 vertices needing depenetration against 349. Ripping the springs out on the
+strength of the sheet result would have given back everything the free edge
+length band was measured to buy.
+
+Four things worth not repeating:
+
+* **No scipy, so no sparse solve.** The global step is a Jacobi sweep over the
+  weighted Laplacian, which converges slowly by design. It is tolerable only
+  because the stage runs inside the fit's own cycles and the projection keeps
+  handing it a fresh, mostly local error.
+* **Cotangent weights have to be clamped at zero.** An obtuse triangle gives a
+  negative weight, and a negative weight in a Jacobi sweep pushes a vertex away
+  from the energy's minimum. On the flat test sheet 900 of 2760 weights are
+  clamped.
+* The singular covariance of a flat one ring is the same trap as in shape
+  matching, and the same shell term fixes it. Both are imported from
+  `shapematch` rather than written twice.
+* `relax.relax` takes its first arguments **positionally**
+  (`positions, rest, edges, topo, iterations, stretch_stiffness,
+  bend_stiffness`), which cost two failed attempts at the comparison.
+
+What is still open on it:
+
+* **The brush does not offer it.** `brush.BrushSettings` has its own fixed
+  three relaxation passes, and a stroke relaxed differently from the fit would
+  leave two clearances on one piece. Giving the brush the choice is a decision
+  of its own.
+* **Nobody has tried it on a garment that is actually skewed**, which is the
+  same gap shape matching has: every fixture here is about reaching the body.
+* **The sweep count is the fit's own `relax_iterations`**, which was tuned for
+  the springs. ARAP may well want more, and nothing has measured that.
+
 ### Larger rewrites, only after that
 
 Each of these replaces a stage, so each needs its own decision.
 
-* **ARAP by SVD** (Sumner et al. 2007) in place of the PBD edge plus curvature
-  relaxation.
 * **Self collision.** There is nothing at all right now.
 
 ### Documentation and interface
@@ -391,10 +435,13 @@ Each of these replaces a stage, so each needs its own decision.
   purpose, because renaming them would orphan painting in files that already
   exist. Four report strings are matched by `test_marker_ops.py`: change one
   and that test has to change with it.
-* **Comments and docstrings in `ops.py` and in `core/` are still Portuguese**,
-  `core/brush.py` aside. None of it is user visible, so it was left out of the
-  translation. Doing it is mechanical, and worth a pass of its own rather than
-  a line here and there, which would leave the files half and half.
+* Comments and docstrings in `ops.py` and in `core/` were translated on
+  2026-12-21, so the whole addon reads in one language. **The tests were not.**
+  `tests/` is still Portuguese throughout, docstrings, comments and the `FALHA`
+  label that `run_tests.sh` greps for, while `testing.md` describes those same
+  tests in English. Translating them means touching the runner's grep and every
+  fixture at once, and it is worth its own decision rather than drifting file by
+  file.
 * The tutorial has no screenshots yet. The panel sections and the Empty
   placement for the bust marker are the two places where a picture would save
   the most words.

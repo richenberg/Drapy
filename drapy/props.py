@@ -257,6 +257,37 @@ class DrapySettings(PropertyGroup):
     )
 
     # ---------------------------------------------------------- relaxation
+    relax_method: EnumProperty(
+        name="Method",
+        description="Which relaxation runs after the garment has been pulled in",
+        items=[
+            ("springs", "Springs",
+             "Edge length inside a free band, plus local curvature. The "
+             "default, and the one every measurement in the documentation was "
+             "taken with. The band is what lets cloth stretch on its way up "
+             "over a bulge, which is the whole reason a loose piece reaches a "
+             "relief at all"),
+            ("arap", "As rigid as possible",
+             "Holds the shape of each vertex's own patch instead, under a "
+             "rotation, so edge length and curvature both follow from it and "
+             "SHEAR is held as well, which the springs never hold. It has no "
+             "free band, so it asks for the original shape back everywhere at "
+             "full strength. Costs about 40% more a pass. Try it on a piece "
+             "that comes out the wrong SHAPE; keep the springs for a piece "
+             "that will not reach the body"),
+        ],
+        default="springs",
+    )
+    arap_strength: FloatProperty(
+        name="ARAP strength",
+        description=(
+            "How far each pass travels towards what the rotations ask for. "
+            "Default 1, the whole way, which is the ordinary Jacobi sweep. "
+            "LOWER it if the piece judders or overshoots on a coarse mesh. "
+            "It does nothing unless Method is set to as rigid as possible"
+        ),
+        default=1.0, min=0.0, max=1.0, precision=2,
+    )
     relax_iterations: IntProperty(
         name="Iterations",
         description=(

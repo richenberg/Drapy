@@ -35,6 +35,17 @@ If the stretch gets worse and the skew does not get better, turn it off again
 and look at *Fit > Match along the normal* first: a panel can also arrive
 skewed because its vertices matched the wrong part of the body.
 
+The other control for the same complaint is *Relaxation > Method*, set to **as
+rigid as possible**. It holds the rest shape of the cloth around every vertex
+instead of holding edge lengths and angles separately, so skew is held along
+with everything else. It is a bigger hammer than Local shape and it swings both
+ways: it has no free length band at all, so it asks for the original shape back
+everywhere at once. On a flat piece going out of square it does better than the
+springs on both skew and edge length. On the bust fixture it does worse on
+everything except coverage, and more than twice as many vertices end up needing
+to be pushed back out of the body. Try it on a piece that is the wrong shape
+and keep the springs on a piece that has to climb something.
+
 ## The sleeve will not leave the torso, or it ends up closer to the arm than it started
 
 Turn on **Match along the normal** in *Fit*. It is the default, so this mostly

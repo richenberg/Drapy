@@ -313,6 +313,94 @@ to catch what projection and depenetration twist as well. Minimum area improved
 of the way back from a flip is the way back into the body that depenetration
 just pushed out of. `tests/test_dobra.py` locks that zero in place.
 
+### As rigid as possible, the alternative (`core/arap.py`)
+
+Sorkine and Alexa, *As-Rigid-As-Possible Surface Modeling* (2007), with the
+local rotations of Sumner et al. (2007), sitting behind the Method control as
+an alternative to the springs rather than a replacement for them. The energy is
+
+    E = sum_i sum_{j in N(i)} w_ij * || (p_i - p_j) - R_i (q_i - q_j) ||^2
+
+with `q` the rest shape and one rotation `R_i` per vertex. Minimising it
+alternates a local step, which is the same Procrustes problem and the same
+covariance that shape matching already solves, and a global step for positions.
+
+Three things it does differently from the springs:
+
+1. **It holds one thing, not two.** Edge length and curvature both follow from
+   the rest shape of a one ring under a rotation, instead of being two separate
+   constraints, and **shear** follows as well, which the springs never hold.
+2. **It has no band.** The free length band is why the springs let cloth
+   stretch on its way up over a relief, deliberately and only where it has to.
+   ARAP asks for the rest shape back everywhere at full strength, and the only
+   give is how far one sweep travels.
+3. **The global step is a Jacobi sweep, not a solve.** Written out per vertex
+   the optimum is `sum_j w_ij (p_i - p_j) = sum_j (w_ij / 2)(R_i + R_j)
+   (q_i - q_j)`, which rearranges into an update for `p_i`, and sweeping that is
+   Jacobi iteration on the weighted Laplacian system. A direct solve would want
+   a sparse factorisation and Blender ships numpy without scipy, so there is
+   nothing here to factor with. A sweep kills a high frequency error in a few
+   passes and a low frequency one in as many passes as the mesh is wide, which
+   hurts less than it sounds because this stage runs inside the fit's own cycles
+   and the projection keeps handing it a fresh, mostly local error.
+
+The weights are cotangent weights from the rest shape, computed once per fit,
+and they are **clamped at zero**. An obtuse triangle gives a negative cotangent,
+and a negative weight in a Jacobi sweep is a vertex being pushed away from where
+the energy wants it, which does not converge. Clamping loses the exact
+discretisation on obtuse triangles and keeps the sweep stable, which is the
+right way round for a fitter whose mesh is whatever the user modelled. On the
+flat test sheet 900 of 2760 weights are clamped, all of them the right angle
+corners of the grid.
+
+The shell term from shape matching is here too, and for the same reason: a one
+ring of a surface lies in a plane, so its covariance is exactly singular and no
+rotation can be extracted from it until the sheet is given its own thickness.
+
+#### What it buys, and what it costs
+
+On the flat sheet, 961 vertices, twenty passes from a 0.35 shear, one corner
+pinned so neither method can answer by sliding away:
+
+| | shear | mean edge error | edge length |
+|---|---|---|---|
+| before | 0.00382 | | |
+| springs | 0.00349 | 0.0740 | 0.890x to 1.220x |
+| **ARAP** | **0.00330** | **0.0689** | 0.996x to 1.366x |
+
+On that fixture ARAP wins on both counts, and never compresses an edge at all.
+
+On the bust fixture, 24578 vertices, six iterations, it loses:
+
+| | breast uncovered | shear | p99 stretch | most compressed | depenetrated |
+|---|---|---|---|---|---|
+| springs | 1 / 2065 | **0.00416** | **1.89x** | **0.25x** | **349** |
+| ARAP, strength 1 | **0 / 2065** | 0.00526 | 2.16x | 0.15x | 824 |
+| ARAP, strength 0.5 | **0 / 2065** | 0.00537 | 1.92x | 0.12x | 669 |
+
+That reversal is the whole story of this stage, and it is the same
+disagreement shape matching ran into. On a sheet being pushed out of square,
+asking for the rest shape back is exactly right. On a garment climbing a
+breast, asking for the rest shape back **everywhere** fights the projection:
+ARAP drags the cloth off the relief, the projection puts it back, and the fit
+ends up with more distortion and more than twice as many vertices needing
+depenetration than the band's deliberate, spread out stretch produced. It
+covers marginally better, by one vertex out of 2065, and pays for it
+everywhere else.
+
+So the springs stay the default, and the documentation's measurements are all
+taken with them. ARAP is for a piece coming out the wrong **shape**, where the
+rest shape genuinely is what you want back. It is not for a piece that will not
+reach the body.
+
+Cost at 14400 vertices: 13.2 ms for the cotangent weights once per fit, then
+62.9 ms a cold pass and 35.9 ms warm, against 24.7 ms for the springs. The
+rotations are warm started from the previous pass, exactly as in shape
+matching, which is where most of that 27 ms goes.
+
+A rigid motion of the whole mesh is a fixed point to 1e-15, with no SVD
+fallbacks, and `test_arap.py` checks it first.
+
 ## 4. Depenetration (`core/depen.py`)
 
 Vertices on the wrong side of the body's normal get pushed out, with a

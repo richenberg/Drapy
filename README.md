@@ -49,6 +49,10 @@ Body mesh + garment mesh
   started as, which is the one thing edge length and curvature cannot do. Off
   by default: it costs edge length distortion to buy it, and the numbers for
   that trade are in the documentation rather than hidden.
+* Offers two relaxations rather than one, with the choice written down: the
+  springs, which let cloth stretch on its way up over a relief, and as rigid as
+  possible, which holds the original shape everywhere instead. Each wins on a
+  different fixture, and the documentation says which and by how much.
 
 ## What it does not do
 
@@ -113,9 +117,10 @@ Portuguese write up of the project is kept in full under `docs/`, unchanged.
 bash tools/run_tests.sh
 ```
 
-Eighteen headless Blender tests, most of them regressions for bugs that actually
-happened. They cover numerical stability, penetration, rigid shape preservation,
-edge stretch and weight correctness. See [docs/testing.md](docs/testing.md) for
+Twenty two headless Blender tests, most of them regressions for bugs that
+actually
+happened. They cover numerical stability, penetration, rigid shape
+preservation, edge stretch and weight correctness. See [docs/testing.md](docs/testing.md) for
 how to run them one at a time and for the two exit codes that look like failures
 and are not.
 
