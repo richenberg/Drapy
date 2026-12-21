@@ -1,6 +1,6 @@
 # Tests
 
-Eighteen headless Blender tests. They cover numerical stability, absence of
+Twenty one headless Blender tests. They cover numerical stability, absence of
 penetration, rigid shape preservation, edge stretch and weight correctness.
 Most of them are regressions for bugs that actually happened, and each one says
 in its own output what it is locking down.
@@ -61,10 +61,11 @@ The tests find the addon from their own location, so the repo can live anywhere.
 | `test_brush.py` | The pull brush. Nothing outside the brushed patch moves, by **exactly** zero and not by a small number; a stroke pushed into the body leaves the cloth 4.5 mm outside it; a stroke costs 4.3 ms on 8066 vertices, which is a frame to spare at 60 fps; and asking for more rings gives a bigger patch, which `Topology.dilate` silently did not. Also locks what the first two real sessions found: that an ordinary stroke, long or diagonal or pushed into the body, and a single jump wider than the brush, all end with **zero** faces turned inside out, counted against the body's outward direction and not against the original normal; that the drag never tightens and the release does, taking a patch pulled 8 cm out from 0.4502 back to 0.4062 with the skin at 0.4040 and nothing pushed through it; that the mirror reflects through the garment's own plane and not the world's, catching the same count on each side; and **trap 5 itself**, by proving `is` fails on a non ID struct before checking `_same_area` does not. |
 | `test_probes.py` | The blind spot in the vertex test. A 20 mm bone end comes up through a 100 mm face and **no vertex reads as inside**, so vertex depenetration corrects nothing at all. Locks that `overlap` names the pierced face and only it, that the lift grows with the level count to the 17 mm the geometry asks for, that a crossing at a corner needs subdivision and one on an edge is caught at level 0, that a clean garment spends zero probes and is returned bit for bit, and that the whole pipeline ends with the bone covered where with the stage off it does not. |
 | `test_reset.py` | Reset the garment. The snapshot is taken on the first touch and **never again**, so reset goes back to the original and not back one step; it comes back bit for bit; a fit takes it too, not just the brush; and a mesh whose vertex count changed since is refused with a message instead of restored into nonsense, which the vertex count stored beside the attribute is what catches. |
+| `test_shapematch.py` | Overlapping shape matching. Locks the one invariant the stage must never break, that a rigid motion of the whole garment is a fixed point, to 2e-16. Then that shear falls with every pass where 20 passes of the edge springs on the same sheet do not answer for it at all, that the Newton rotations agree with a batched SVD to 8e-16 and every one of them is a rotation and not a reflection, and that off is **exactly** off at zero strength, zero passes and zero weight. It also reproduces the trap the stage is built around: a flat sheet's covariance has determinant exactly 0 over all 961 regions, and inverting it without the shell term raises. |
 | `test_detect.py` | Arm bone detection, including the control rig refusal. |
 | `test_ui.py` | Draws the panels in 128 combinations against a stand-in layout. A broken panel showed up in no other test: the addon registered, the operators ran, the suite stayed green, and the user got an `AttributeError` where the panel should be. |
 | `test_ops.py` | The operators through `bpy.ops`, with the addon installed. |
-| `test_install.py` | Smoke test of the installed addon. It enables, registers 9 panels and 12 operators, `scene.drapy` exists, `fit` plus `transfer_weights` run end to end, and the legacy `MT_Bust` group is recognised. |
+| `test_install.py` | Smoke test of the installed addon. It enables, registers 10 panels and 12 operators, `scene.drapy` exists, `fit` plus `transfer_weights` run end to end, and the legacy `MT_Bust` group is recognised. |
 | `test_perf.py` | Timing. Prints `PERF_FIM` on success. Treat its absolute numbers with suspicion, see below. |
 
 ## Writing a new fixture

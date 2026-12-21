@@ -12,14 +12,16 @@ drapy/              the addon, and the only folder Blender needs
     meshdata.py     mesh extraction, BVH, region sub mesh
     project.py      stage 1, shrinkwrap with per vertex clearance
     rigidity.py     stage 2, Kabsch per cluster
+    shapematch.py   stage 2b, overlapping shape matching, off by default
     relax.py        stage 3, PBD edge and curvature
     depen.py        stage 4, push out what got in
+    probes.py       stage 5, probes inside the faces
     markers.py      the bust marker maths
     brush.py        the pull brush, patch solve with a pinned halo
     posewarp.py     skin and unskin, bake to rest pose
     weights.py      weight transfer with uncertainty
     pipeline.py     FitSettings, fit(), FitReport
-tests/              18 headless tests, run through Blender
+tests/              21 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
@@ -322,13 +324,60 @@ What is still open on it:
 * **There is no way to drop the snapshot** short of deleting the attribute by
   hand in the spreadsheet. It costs 12 bytes a vertex and nobody has minded.
 
+### Overlapping shape matching, done, and off by default
+
+Landed on 2026-12-21, the first of the three larger rewrites. `core/shapematch.py`,
+the *Local shape* panel, and `test_shapematch.py` with 21 checks. The design and
+every measurement are in
+[algorithm.md](algorithm.md#2b-overlapping-shape-matching-coreshapematchpy).
+
+**It ships off, and the table in algorithm.md is the reason.** It reduces shear
+by 13 to 16% on the bust fixture, and it is the only stage in the pipeline that
+touches shear at all, but in exchange the 99th percentile of stretch rises from
+1.89x to 2.04x and the most compressed edge goes from 0.25x to 0.09x. That is a
+trade, not a win, and the honest thing was to ship it as a control with the
+trade written down rather than to turn it on and quietly give back what the
+free edge length band bought.
+
+Three mistakes made on the way in, all three in `rotations`, and all three
+worth not repeating:
+
+* a surface region's covariance is **exactly** singular, because a one ring of
+  a sheet lies in a plane. An epsilon does not fix it at a garment's scale;
+  pairing the rest normal with the current one does;
+* a Newton iteration on a matrix whose singular values are 1e-6 overshoots by
+  1e+6 and does not come back. Scale the covariance first;
+* the polar factor is the **transpose** of the Kabsch rotation. Getting this
+  wrong returns a valid rotation that turns the wrong way, and nothing
+  complains.
+
+Two measurements worth reusing elsewhere, both the same lesson: allocating a
+temporary per pair is what costs, not the arithmetic. Nine `bincount` calls
+over the columns beat one `np.add.at` over an array of outer products 6.8 ms
+against 42.4 ms on 24 thousand vertices, and `bincount` beat `np.add.at` 1.6 ms
+against 6.8 ms on plain vectors. **`meshdata.vertex_normals` still uses
+`np.add.at`**, and the same change there measured 9.9 ms against 4.0 ms with
+identical results. It was deliberately left out of this commit: it runs in the
+projection loop of every stage, so changing it could move numbers that other
+tests lock, and it deserves its own commit and its own suite run.
+
+What is still open on it:
+
+* **It fights the free edge length band**, and the band wins on a bulge, which
+  is the right outcome. The stage is for a skewed panel, not for a piece that
+  will not reach a relief. Nobody has tried it on a garment that is actually
+  skewed, because the fixtures here are all about reaching the body.
+* **The regions are rebuilt per fit, not cached on the mesh.** 13 ms at one
+  ring, 136 ms at two, where the cost is `np.unique` over a million pairs.
+* **Two rings cost 19 members a region against 7 and bought nothing measurable**
+  here, same shear as one ring at strength 1.0. It is kept because a dense
+  mesh's one ring is a few millimetres across, and that case is not in any
+  fixture.
+
 ### Larger rewrites, only after that
 
 Each of these replaces a stage, so each needs its own decision.
 
-* **Overlapping shape matching** (Müller et al. 2005), local shape preservation
-  everywhere instead of only on painted regions. Replaces or complements the per
-  cluster Kabsch.
 * **ARAP by SVD** (Sumner et al. 2007) in place of the PBD edge plus curvature
   relaxation.
 * **Self collision.** There is nothing at all right now.

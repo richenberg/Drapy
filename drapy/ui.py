@@ -262,6 +262,34 @@ class DR_PT_rigidity(DrapyPanelBase, Panel):
         col.prop(s, "rigidity_threshold")
 
 
+class DR_PT_shape(DrapyPanelBase, Panel):
+    bl_label = "Local shape"
+    bl_parent_id = "DR_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header(self, context):
+        self.layout.prop(context.scene.drapy, "shape_match", text="")
+
+    def draw(self, context):
+        layout = self.layout
+        s = context.scene.drapy
+        layout.active = s.shape_match
+
+        # Its own section and not a box inside Rigidity, even though the two
+        # are about the same thing, because Rigidity greys itself out and
+        # hides everything until a garment is picked and painted, and this
+        # needs neither.
+        box = layout.box()
+        box.label(text="Holds the garment square", icon="INFO")
+        box.label(text="(skewed sleeves, seams off line)")
+
+        layout.use_property_split = True
+        col = layout.column()
+        col.prop(s, "shape_strength", slider=True)
+        col.prop(s, "shape_rings")
+        col.prop(s, "shape_iterations")
+
+
 class DR_PT_bust(DrapyPanelBase, Panel):
     bl_label = "Bust"
     bl_parent_id = "DR_PT_main"
@@ -454,6 +482,7 @@ CLASSES = (
     DR_PT_fit,
     DR_PT_pose,
     DR_PT_rigidity,
+    DR_PT_shape,
     DR_PT_bust,
     DR_PT_relax,
     DR_PT_depen,

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import depen, probes, project, relax, rigidity
+from . import depen, probes, project, relax, rigidity, shapematch
 from .meshdata import Topology, normalize, vertex_normals
 
 
@@ -38,6 +38,14 @@ class FitSettings:
     # Rigidity
     rigidity_threshold: float = 0.05
     rigidity_spread: int = 0
+
+    # Overlapping shape matching. The rigidity stage above preserves the shape
+    # of what was painted; this preserves the local shape of everything, and is
+    # the only stage that objects to SHEAR. See `shapematch.py`.
+    shape_match: bool = False
+    shape_strength: float = 0.5
+    shape_rings: int = 1
+    shape_iterations: int = 1
 
     # Relaxation
     relax_iterations: int = 4
@@ -91,6 +99,9 @@ class FitReport:
     unmatched: int = 0
     rigid_groups: int = 0
     rigid_verts: int = 0
+    shape_regions: int = 0
+    shape_fallbacks: int = 0
+    shape_move: float = 0.0
     depenetrated: int = 0
     probed_faces: int = 0
     probes_spent: int = 0
@@ -167,6 +178,17 @@ def fit(
     report.rigid_groups = len(groups)
     report.rigid_verts = int(sum(len(g) for g in groups))
 
+    # --- shape matching regions (built once, like the clusters above) ---
+    regions = None
+    if settings.shape_match and settings.shape_strength > 0.0:
+        regions = shapematch.prepare(rest, topo, garment_tris,
+                                     settings.shape_rings)
+        report.shape_regions = int(len(regions.region))
+        # Where rigidity was painted this stage stands down, so that a cluster
+        # keeps whatever `apply_rigidity` decided for it.
+        shape_weights = 1.0 - np.clip(rigid, 0.0, 1.0)
+    shape_warm = None
+
     attenuation = depen.height_attenuation(
         rest, axis=2,
         lower_fade=settings.depen_lower_fade,
@@ -218,6 +240,20 @@ def fit(
         # 2. rigidity: clusters move as a rigid body
         if groups:
             proposed = rigidity.apply_rigidity(rest, proposed, groups, rigid)
+
+        # 2b. overlapping shape matching, before the relaxation so that the
+        # springs get the last word on edge length. This stage answers for
+        # shape and nothing else, and it has no opinion about clearance.
+        if regions is not None:
+            proposed, shape_warm, fell_back, moved = shapematch.match(
+                regions, proposed, garment_tris,
+                strength=settings.shape_strength,
+                iterations=settings.shape_iterations,
+                weights=shape_weights,
+                warm=shape_warm,
+            )
+            report.shape_fallbacks += fell_back
+            report.shape_move = max(report.shape_move, moved)
 
         # 3. relaxation, with the rigid vertices anchored
         proposed = relax.relax(

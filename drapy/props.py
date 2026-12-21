@@ -206,6 +206,56 @@ class DrapySettings(PropertyGroup):
         default=0.05, min=0.0, max=1.0, precision=3,
     )
 
+    # ------------------------------------------------------ shape matching
+    shape_match: BoolProperty(
+        name="Keep the local shape",
+        description=(
+            "Gives every vertex a small patch of its neighbours and keeps that "
+            "patch the shape it started as, free to rotate and travel. "
+            "Rigidity does this for what you painted, from one solid piece; "
+            "this does it weakly everywhere, and it is the only stage that "
+            "objects to SHEAR, which is the garment going out of square with "
+            "every edge still at its proper length. "
+            "TURN IT ON when a sleeve or a panel arrives skewed, with the "
+            "seams no longer running where they were drawn"
+        ),
+        default=False,
+    )
+    shape_strength: FloatProperty(
+        name="Strength",
+        description=(
+            "How much of the way towards the remembered shape each pass "
+            "travels. Default 0.5. It is a preference and not a constraint: "
+            "the projection and the relaxation both run after it and have the "
+            "last word, which is deliberate, since cloth that will not shear "
+            "is not cloth. "
+            "LOWER it if the piece stops reaching the body"
+        ),
+        default=0.5, min=0.0, max=1.0, precision=2,
+    )
+    shape_rings: IntProperty(
+        name="Patch size",
+        description=(
+            "How many rings of neighbours go into each vertex's patch. "
+            "Default 1, which is the vertex and the ring around it. "
+            "RAISE it to 2 to carry shape further per pass, on a dense mesh "
+            "where one ring is a few millimetres across. It costs: the "
+            "patches hold about 19 vertices instead of 7"
+        ),
+        default=1, min=1, max=3,
+    )
+    shape_iterations: IntProperty(
+        name="Passes",
+        description=(
+            "Passes per cycle. Default 1. Each pass moves information one "
+            "ring, so shape spreads slowly and the cycles do most of the "
+            "work. "
+            "RAISE it if skew survives the whole fit; lower it if the fit "
+            "turned slow"
+        ),
+        default=1, min=0, max=10,
+    )
+
     # ---------------------------------------------------------- relaxation
     relax_iterations: IntProperty(
         name="Iterations",

@@ -5,6 +5,43 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, overlapping shape matching, off by default
+
+The first of the three larger rewrites on the roadmap. `core/shapematch.py`,
+Müller et al. 2005: every vertex gets a patch of its neighbours, every patch
+gets the best rigid transform taking its rest shape to where it sits now, and
+each vertex moves towards the average of what the patches it belongs to predict
+for it. The patches overlap, and the overlap is what couples them.
+
+* It is the only stage in the pipeline that answers for **shear**. Edge length
+  holds the sides of a triangle and curvature holds the angle between two
+  faces; neither holds a square to being square, and a sheared patch has every
+  edge at its rest length and is still the wrong shape.
+* **It ships off, and the measurement is why.** On the bust fixture it cuts
+  shear by 13 to 16%, and in exchange the 99th percentile of stretch rises from
+  1.89x to 2.04x at the mildest setting, with the most compressed edge going
+  from 0.25x to 0.09x at three passes. That is a trade, not a win. The free
+  edge length band exists because cloth has to stretch on its way over a bulge,
+  this asks for the rest shape back, and on a fixture whose subject is a breast
+  the two pull against each other. It is for a panel or a sleeve arriving
+  skewed, not for a piece that will not reach a relief.
+* New section *Local shape* with four controls: the switch, Strength (0.5),
+  Patch size in rings (1) and Passes per cycle (1). Where rigidity is painted
+  the stage stands down in proportion, so the two never pull on one vertex.
+* Three mistakes on the way in, all in the rotation. A surface region's
+  covariance is **exactly** singular, since a one ring of a sheet lies in a
+  plane, and an epsilon cannot fix that at a garment's scale: the rest normal
+  paired with the current one can. A Newton iteration on singular values of
+  1e-6 overshoots by 1e+6 and never returns, so the covariance is scaled first.
+  And the polar factor is the **transpose** of the Kabsch rotation, which is
+  the quiet one: it hands back a valid rotation that turns the wrong way.
+* Warm starting the rotation from the previous cycle costs 9.4 ms against
+  55.2 ms for a batched SVD on 24 thousand vertices, and agrees with it to
+  1e-15. Summing the covariances as nine column products costs 6.8 ms against
+  42.4 ms for an outer product per pair. Both are the same lesson: the
+  temporary is the cost, not the arithmetic.
+* `test_shapematch.py`, 21 checks, and the suite is 21 files.
+
 ### 2026-12-18, the brush turned cloth inside out
 
 Reported from the second session with the brush: patches of red in Blender's

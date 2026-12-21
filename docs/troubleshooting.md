@@ -10,6 +10,31 @@ the minimum clearance, which is only right for skin tight pieces. On a coat it
 produces a catsuit, and the open front glues itself to the chest. Use
 **Tighten** between 0 and 1 if you want to tighten gradually instead.
 
+## A sleeve or a panel comes out skewed, with the seams off their line
+
+Turn on **Local shape**, under its own section in the sidebar. Everything else
+in the solver holds distances and angles: edge length keeps the sides of a
+triangle, curvature keeps the angle between two faces, and between them they
+have no opinion about a square going out of square. A skewed panel has every
+edge at exactly its proper length and is still the wrong shape, so nothing
+complains and nothing corrects it. This is the only control that does.
+
+Start at **Strength** 0.5 and one pass, which is how it ships, and raise the
+strength before you raise the passes.
+
+**It is off by default because it is a trade.** On the bust fixture it cuts
+skew by about 15% and pushes the 99th percentile of edge stretch from 1.89x up
+to 2.04x, and at three passes to 2.40x. Cloth has to stretch on its way up over
+a bulge, that is what the free edge length band is for, and this asks for the
+original shape back instead, so on a piece whose problem is reaching a relief
+the two pull against each other and you get more distortion rather than less.
+Use it for a piece that is the wrong **shape**, not for one that is in the
+wrong **place**.
+
+If the stretch gets worse and the skew does not get better, turn it off again
+and look at *Fit > Match along the normal* first: a panel can also arrive
+skewed because its vertices matched the wrong part of the body.
+
 ## The sleeve will not leave the torso, or it ends up closer to the arm than it started
 
 Turn on **Match along the normal** in *Fit*. It is the default, so this mostly

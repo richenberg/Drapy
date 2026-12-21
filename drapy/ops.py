@@ -746,6 +746,10 @@ class DR_OT_fit(Operator):
                     iterations=s.iterations,
                     rigidity_threshold=s.rigidity_threshold,
                     rigidity_spread=s.rigidity_spread,
+                    shape_match=s.shape_match,
+                    shape_strength=s.shape_strength,
+                    shape_rings=s.shape_rings,
+                    shape_iterations=s.shape_iterations,
                     relax_iterations=s.relax_iterations,
                     stretch_stiffness=s.stretch_stiffness,
                     bend_stiffness=s.bend_stiffness,
@@ -797,6 +801,8 @@ class DR_OT_fit(Operator):
             f"{report.depenetrated} depenetrated"
             + (f", {report.probed_faces} face(s) pushed off the body"
                if report.probed_faces else "")
+            + (f", local shape held on {report.shape_regions} patch(es)"
+               if report.shape_regions else "")
             + (f", {bust_note}" if bust_note and bust_note != BUST_NO_BODY else "")
             + (", in the rest pose" if rested else "")
         )

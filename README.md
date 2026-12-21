@@ -45,6 +45,10 @@ Body mesh + garment mesh
 * Catches what passes **between** two garment vertices, by probing inside the
   faces the body actually crosses. A wrist or a shin narrower than the face it
   comes through is invisible to a test that only looks at vertices.
+* Can hold the garment square, keeping every small patch of it the shape it
+  started as, which is the one thing edge length and curvature cannot do. Off
+  by default: it costs edge length distortion to buy it, and the numbers for
+  that trade are in the documentation rather than hidden.
 
 ## What it does not do
 

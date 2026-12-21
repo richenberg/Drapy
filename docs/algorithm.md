@@ -105,6 +105,103 @@ via SVD, which is the Kabsch algorithm. Freezing the vertices would leave the
 rigid part behind, and leaving them free would deform it. The reflection
 correction in the SVD keeps a nearly coplanar group from turning inside out.
 
+## 2b. Overlapping shape matching (`core/shapematch.py`)
+
+Off by default, and the measurements below are why. Müller et al., *Meshless
+Deformations Based on Shape Matching* (2005).
+
+Stage 2 preserves the shape of what was painted. This preserves the local shape
+of everything. Every vertex gets a **region**, itself plus its ring of
+neighbours, every region gets the best rigid transform taking its rest shape to
+where it sits now, and that transform predicts where each member ought to be. A
+vertex belongs to as many regions as it has neighbours, so it collects that
+many predictions and moves towards their average. The regions overlap by
+construction, and that overlap is the coupling: one region alone could rotate
+anywhere, a sheet of overlapping ones has to agree with itself.
+
+What it answers for that nothing else does is **shear**. Edge length holds the
+sides of a triangle, curvature holds the angle between two faces, and between
+them they have no opinion at all about a square going out of square. A sheared
+patch has every edge at its rest length and is the wrong shape.
+
+### Three things that have to be right, and were each wrong first
+
+* **The covariance of a surface region is singular.** A garment is a sheet, so
+  a vertex and its ring lie in a plane, the covariance has rank 2 and its
+  determinant is *exactly* zero. This is not a corner case, it is every vertex
+  of every flat panel, and `np.linalg.inv` raises on the first step. An epsilon
+  on the diagonal does not rescue it: at a garment's edge lengths the singular
+  values are around 1e-6, so an epsilon large enough to matter is no longer a
+  small perturbation. What works is giving the region the thickness it actually
+  has, by adding the rest normal paired with the current one, which says the
+  sheet's out of plane direction maps to the sheet's out of plane direction.
+* **The iteration has to start in range.** With singular values around 1e-6,
+  `R^-T` comes back around 1e+6 and the first Newton step overshoots by that
+  much; eight steps are nowhere near walking it back, and the result is a
+  matrix with an orthogonality error of 1e+14. Dividing the covariance by the
+  region's own spread puts the singular values near 1 and it converges in the
+  eight steps it should.
+* **The polar factor is the transpose of the rotation wanted here.** The factor
+  of `cov` is `U V^T`; Kabsch, and `rigidity.kabsch` with it, wants `V U^T`.
+  This one is quiet: it returns a perfectly orthogonal, perfectly valid
+  rotation that turns the wrong way, and the solver merely settles somewhere
+  unhelpful.
+
+### What the parts cost
+
+On 24 thousand vertices with one ring regions, in Blender's own numpy, each
+against the obvious way of writing it:
+
+| part | this | the obvious way |
+|---|---|---|
+| rotations, warm started | **9.4 ms** | 55.2 ms, batched SVD |
+| covariance sums | **6.8 ms**, nine column products | 42.4 ms, an outer product per pair |
+| centroid and goal sums | **1.6 to 3.1 ms**, `bincount` | 6.8 ms, `np.add.at` |
+
+Warm starting is the situation rather than a trick: the stage runs again on a
+mesh that barely moved, so the previous rotation is nearly the answer, and one
+step of a quadratic iteration from nearly the answer is the answer. It agrees
+with the SVD to 1e-15. The covariance line is the same lesson twice: both the
+outer product and `np.add.at` lay out a temporary per pair, 1.5 million floats
+a pass, and doing the nine columns one at a time never allocates it.
+
+Everything the rest shape fixes, the regions, the centroids, each member's
+offset and each region's spread, is worked out once per fit rather than per
+pass. That alone was 60 of the 85 ms a pass cost before it was hoisted.
+
+### What it buys, and what it costs
+
+On the bust fixture, 24578 vertices, six iterations. Shear is the RMS distance
+of each region from its own best rigid fit, which is blind to rigid motion by
+construction, so a garment that moved across the room scores zero.
+
+| configuration | breast uncovered | shear | p99 stretch | most compressed edge |
+|---|---|---|---|---|
+| off | 1 / 2065 | 0.00416 | **1.89x** | **0.25x** |
+| strength 0.5, 1 pass | 0 / 2065 | 0.00360 | 2.04x | 0.26x |
+| strength 1.0, 1 pass | 0 / 2065 | **0.00351** | 2.25x | 0.16x |
+| strength 0.5, 3 passes | 0 / 2065 | 0.00355 | 2.40x | 0.09x |
+| two rings, 0.5, 1 pass | 0 / 2065 | **0.00351** | 2.26x | 0.10x |
+
+Read that table honestly. Shear falls by 13 to 16%, and it is the only thing in
+the pipeline that moves it at all. In exchange **the 99th percentile of stretch
+gets worse**, from 1.89x to 2.04x at the mildest setting and 2.40x at three
+passes, and the most compressed edge goes from 0.25x to 0.09x. Three passes
+also left one vertex penetrating where the other configurations left none.
+
+The reason is a disagreement worth understanding rather than tuning away. The
+free edge length band exists because cloth **has** to stretch on its way up
+over a bulge, and the band deliberately lets it. Shape matching asks for the
+rest shape back, edge lengths included, so on a fixture whose whole subject is
+a breast the two pull against each other and the stretch the band was spreading
+out gets concentrated instead. That is why this stage is off by default, why
+raising the strength is not an improvement, and why the control says what it
+says: it is for a panel or a sleeve arriving **skewed**, with seams no longer
+running where they were drawn, and not for a piece that will not reach a bulge.
+
+A rigid motion of the whole garment is a fixed point to 2e-16, which is the one
+invariant the stage must never break, and `test_shapematch.py` checks it first.
+
 ## 3. Relaxation (`core/relax.py`)
 
 Position Based Dynamics style constraint projection: edge length for stretch and
