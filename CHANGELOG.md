@@ -5,6 +5,17 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, the brush relaxes the way the fit does
+
+`brush.BrushSettings` gained `relax_method` and `arap_strength`, filled from
+the same *Relaxation* controls the automatic fit reads, so a stroke on a piece
+fitted with ARAP no longer runs the springs behind the user's back and leaves
+two clearances in one garment. The patch's cotangent weights are rebuilt per
+`settle` call, because the sub mesh is new on every stroke: 7.2 ms an event
+against 6.1 ms with the springs on 8066 vertices, both inside a frame. A long
+diagonal stroke under ARAP leaves nothing inside out, same as the springs.
+There is no new control. `tests/test_brush.py`, 11 more checks.
+
 ### 2026-12-21, self collision answers edge against edge
 
 The hole the stage shipped with, closed the same day. Two sheets can cross

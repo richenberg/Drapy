@@ -414,10 +414,13 @@ Four things worth not repeating:
 
 What is still open on it:
 
-* **The brush does not offer it.** `brush.BrushSettings` has its own fixed
-  three relaxation passes, and a stroke relaxed differently from the fit would
-  leave two clearances on one piece. Giving the brush the choice is a decision
-  of its own.
+* **The brush offers it since 2026-12-21.** `brush.BrushSettings` gained
+  `relax_method` and `arap_strength`, filled from the same panel control the
+  fit reads, so a piece cannot end up with the springs in one place and ARAP
+  in another. The patch's cotangent weights are rebuilt per `settle` call,
+  since the sub mesh is new every stroke: 7.2 ms an event against 6.1 ms with
+  the springs, on 8066 vertices. What is still fixed is the three relaxation
+  passes, which were tuned against the springs.
 * **Nobody has tried it on a garment that is actually skewed**, which is the
   same gap shape matching has: every fixture here is about reaching the body.
 * **The sweep count is the fit's own `relax_iterations`**, which was tuned for

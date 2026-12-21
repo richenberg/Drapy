@@ -32,7 +32,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import depen, project, relax
+from . import arap, depen, project, relax
 from .markers import smooth_falloff
 from .meshdata import Topology, vertex_normals
 
@@ -83,7 +83,14 @@ class BrushSettings:
     # a free deformation.
     tighten: float = 0.0
     settle_tighten: float = 1.0
-    # Relaxation
+    # Relaxation. `relax_method` is the panel's own, not a brush control:
+    # a stroke relaxed differently from the fit leaves two different
+    # clearances in one piece and the seam between them shows. The cotangent
+    # weights ARAP needs are rebuilt per stroke, because the patch is a
+    # different sub mesh every time, and on a brush sized patch that is a
+    # fraction of a millisecond.
+    relax_method: str = "springs"
+    arap_strength: float = 1.0
     relax_iterations: int = 3
     stretch_stiffness: float = 0.5
     bend_stiffness: float = 0.15
@@ -289,6 +296,16 @@ def settle(
     free = pinned < 0.5
     free_f = free.astype(np.float64)
 
+    # ARAP's weights come from the rest shape of this patch, so they are
+    # built once here and reused by every pass of this call. A patch of a few
+    # hundred vertices makes that cheap; a stroke that walks onto new cloth
+    # builds a new sub mesh and pays it again, which is where the cost is.
+    cotangents = None
+    arap_warm = None
+    if settings.relax_method == "arap" and len(sub_tris):
+        cotangents = arap.cotangent_weights(sub_rest, sub_tris, sub_edges,
+                                            len(idx))
+
     for _ in range(max(iterations, 1)):
         guides = (
             vertex_normals(sub_pos, sub_tris)
@@ -312,18 +329,29 @@ def settle(
             sub_pos, targets, valid, shrink, settings.step
         )
 
-        proposed = relax.relax(
-            proposed, sub_rest, sub_edges, sub_topo,
-            iterations=settings.relax_iterations,
-            stretch_stiffness=settings.stretch_stiffness,
-            bend_stiffness=settings.bend_stiffness,
-            pinned=pinned,
-            stretch_min=settings.stretch_min,
-            stretch_max=settings.stretch_max,
-            stretch_inner=settings.stretch_inner,
-            tris=sub_tris if len(sub_tris) else None,
-            limit_fold=settings.limit_fold,
-        )
+        if cotangents is not None:
+            proposed, arap_warm, _ = arap.relax_arap(
+                proposed, sub_rest, sub_edges, sub_topo, sub_tris,
+                iterations=settings.relax_iterations,
+                strength=settings.arap_strength,
+                pinned=pinned,
+                weights=cotangents,
+                limit_fold=settings.limit_fold,
+                warm=arap_warm,
+            )
+        else:
+            proposed = relax.relax(
+                proposed, sub_rest, sub_edges, sub_topo,
+                iterations=settings.relax_iterations,
+                stretch_stiffness=settings.stretch_stiffness,
+                bend_stiffness=settings.bend_stiffness,
+                pinned=pinned,
+                stretch_min=settings.stretch_min,
+                stretch_max=settings.stretch_max,
+                stretch_inner=settings.stretch_inner,
+                tris=sub_tris if len(sub_tris) else None,
+                limit_fold=settings.limit_fold,
+            )
 
         if settings.depenetrate:
             pushed, _ = depen.depenetrate(

@@ -904,6 +904,26 @@ seam. The two drags add rather than compete, so on the centre line the
 mirrored x components cancel exactly and a symmetric pull leaves the seam on
 the seam.
 
+### The stroke relaxes the way the fit does
+
+A stroke used to run the springs whatever the panel said. On a piece fitted
+with ARAP that leaves two different relaxations in one garment, and the seam
+between the brushed patch and the rest of it shows, which is the same argument
+that makes the brush read the fit's clearance and offset rather than keeping
+its own. So `relax_method` and `arap_strength` come from the panel's own
+*Relaxation* controls.
+
+ARAP wants cotangent weights from the rest shape, and the patch is a different
+sub mesh on every stroke, so they are rebuilt per `settle` call rather than
+once per fit. On a brush sized patch that is small: 7.2 ms an event against
+6.1 ms with the springs, on an 8066 vertex garment, both well inside a frame.
+The rotations are warmed across the passes of one call and dropped between
+calls, for the same reason: the sub mesh is new.
+
+The three relaxation passes a stroke runs are still three whichever method is
+chosen, and that number was measured against the springs. Whether ARAP wants
+more is unmeasured.
+
 ### What runs where
 
 Everything in `core/brush.py` is numpy plus BVH queries and has no interface, so

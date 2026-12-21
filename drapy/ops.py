@@ -1624,6 +1624,8 @@ def _brush_settings(s) -> brush.BrushSettings:
         # Not the panel's count and not 1: see BrushSettings. Three is what
         # keeps a stroke from leaving cloth turned inside out, measured.
         relax_iterations=3,
+        relax_method=s.relax_method,
+        arap_strength=s.arap_strength,
         stretch_stiffness=s.stretch_stiffness,
         bend_stiffness=s.bend_stiffness,
         stretch_min=s.stretch_min,

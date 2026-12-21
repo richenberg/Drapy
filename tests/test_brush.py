@@ -13,6 +13,10 @@ rest of the addon never had to make:
 Both are measured here, on a sphere inside a sphere, with no interface and no
 modal operator: everything the brush does lives in `drapy.core.brush` as plain
 numpy, so it runs under `--background`.
+
+Since 2026-12-21 there is a third: a stroke relaxes the way the fit does,
+springs or ARAP, because a piece with one of each in it has two different
+clearances and the seam shows.
 """
 
 import sys
@@ -348,6 +352,70 @@ check("tightening does not push the cloth through the skin",
       f"closest {np.linalg.norm(snug[pull_core], axis=1).min():.4f}")
 check("tightening still leaves the rest of the garment alone",
       float(np.abs(snug[~(pull_core | pull_halo)] - POS[~(pull_core | pull_halo)]).max()) == 0.0)
+
+
+# ------------------------------------------------- the brush follows the fit
+
+#: The brush ran the springs whatever the panel said, so a piece fitted with
+#: ARAP and then brushed had two different relaxations in it and the seam
+#: between them showed. `relax_method` now comes from the same control the
+#: fit reads. What is checked here is that it arrives, that it changes the
+#: answer, that it keeps both of the brush's promises, and what it costs.
+ARAP_SET = brush.BrushSettings(relax_method="arap")
+
+check("the panel's relaxation method reaches the brush",
+      ops._brush_settings(scene_settings).relax_method
+      == scene_settings.relax_method,
+      f"({scene_settings.relax_method})")
+check("and so does the ARAP strength",
+      ops._brush_settings(scene_settings).arap_strength
+      == scene_settings.arap_strength)
+check("the brush defaults to the springs, as the panel does",
+      brush.BrushSettings().relax_method == "springs")
+
+springs_settled, springs_moved = brush.settle(
+    lifted, REST, TRIS, EDGES, TOPO, bvh, pull_core, pull_halo, SET,
+    iterations=8, tighten=1.0)
+arap_settled, arap_moved = brush.settle(
+    lifted, REST, TRIS, EDGES, TOPO, bvh, pull_core, pull_halo, ARAP_SET,
+    iterations=8, tighten=1.0)
+
+check("ARAP settles the patch too", arap_moved > 0,
+      f"({arap_moved} vertices against {springs_moved} with the springs)")
+check("and it lands somewhere else than the springs do",
+      float(np.abs(arap_settled - springs_settled).max()) > 1e-6,
+      f"({np.abs(arap_settled - springs_settled).max() * 1000:.2f} mm apart "
+      "at the furthest)")
+check("ARAP still leaves the rest of the garment untouched, exactly",
+      float(np.abs(arap_settled[~(pull_core | pull_halo)]
+                   - POS[~(pull_core | pull_halo)]).max()) == 0.0)
+check("ARAP does not push the cloth through the skin",
+      float(np.linalg.norm(arap_settled[pull_core], axis=1).min())
+      > 0.40 - 1e-4,
+      f"(closest {np.linalg.norm(arap_settled[pull_core], axis=1).min():.4f})")
+check("and nothing came out non finite", bool(np.isfinite(arap_settled).all()))
+
+#: The same gesture that found the inside out cloth, run with ARAP. It holds
+#: shear, which the springs do not, so if either method were going to turn a
+#: face over on a long drag it would show here.
+check("a long diagonal stroke under ARAP leaves nothing inside out",
+      inside_out(gesture(40, (0.011, 0.004, 0.0), settings=ARAP_SET)) == 0,
+      f"({inside_out(gesture(40, (0.011, 0.004, 0.0), settings=ARAP_SET))} "
+      "faces)")
+
+#: What it costs per event, which is the question that decides whether this
+#: can be on while the mouse is moving. ARAP rebuilds the patch's cotangent
+#: weights on every call, because the patch is a different sub mesh each
+#: time, and that is the part the springs do not pay.
+t0 = time.perf_counter()
+for _ in range(20):
+    brush.stroke(POS, REST, TRIS, EDGES, TOPO, bvh, CENTER,
+                 (0.004, 0.0, 0.0), ARAP_SET)
+arap_stroke = (time.perf_counter() - t0) / 20
+print(f"  ARAP stroke: {arap_stroke * 1000:.1f} ms an event against "
+      f"{per_stroke * 1000:.1f} ms with the springs")
+check("an ARAP stroke still fits in a frame", arap_stroke < 0.030,
+      f"({arap_stroke * 1000:.1f} ms on {len(POS)} vertices)")
 
 
 # -------------------------------------------------------------------- result
