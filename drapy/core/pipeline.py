@@ -80,7 +80,7 @@ class FitSettings:
     stretch_max: float = 1.6
     stretch_inner: float = 0.08
     # Keeps a relaxation step from turning a triangle inside out. See
-    # `relax.unflip` and `test_dobra.py`.
+    # `relax.unflip` and `test_fold.py`.
     limit_fold: bool = True
 
     # Self collision

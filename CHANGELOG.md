@@ -307,11 +307,11 @@ The first session with it found four things, and all four were real.
   faces after six iterations and stays there**. With it, zero from the first.
 * Consequence: **`Prevent flipping` no longer earns its 6%** when the probes
   are on. It guarded relaxation stretching cloth over a relief it could not
-  cover; with the relief covered, the fold does not form. `test_dobra.py` now
+  cover; with the relief covered, the fold does not form. `test_fold.py` now
   measures the guard on both sides of the stage, so its original justification
   stays tested. The default is unchanged.
 * Four tests changed numbers, none of them a regression: `test_bust.py`,
-  `test_marker.py` and `test_dobra.py` were measuring improvements in a
+  `test_marker.py` and `test_fold.py` were measuring improvements in a
   coverage figure that now sits at its floor, and `test_coat.py` defined "where
   the penetration is" by the vertices inside the body, which is the very blind
   spot this stage closes.
@@ -393,7 +393,7 @@ The first session with it found four things, and all four were real.
 * **Plane inequality** instead of a point target in the projection. Measured as
   a no-op on every configuration tried, kept because it is the correct
   formulation.
-* New tests: `test_band.py`, `test_borda.py`, `test_dobra.py`, `test_axila.py`,
+* New tests: `test_band.py`, `test_border.py`, `test_fold.py`, `test_armpit.py`,
   `test_marker.py`, `test_marker_ops.py`, `test_ui.py`.
 
 ### 2026-12-17

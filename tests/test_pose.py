@@ -1,12 +1,12 @@
-"""Regressão: roupa em T-pose, corpo em A-pose.
+"""Regression: garment in T-pose, body in A-pose.
 
-É o caso da imagem do usuário — o casaco com mangas horizontais sobre um
-corpo de braços caídos. Sem tratar a pose, a manga em T-pose fica longe do
-braço em A-pose, o `find_nearest` agarra o **tronco**, e a manga herda os
-pesos do peito: ela deixa de acompanhar o braço.
+This is the case in the user's picture, a coat with horizontal sleeves over
+a body with its arms down. With the pose left alone, the T-pose sleeve sits
+far from the A-pose arm, `find_nearest` grabs the **torso**, and the sleeve
+inherits the chest's weights: it stops following the arm.
 
-O teste verifica que, trabalhando na pose de descanso, a manga herda os
-pesos do BRAÇO — e que a pose do esqueleto é devolvida intacta no fim.
+The test checks that, working in the rest pose, the sleeve inherits the
+ARM's weights, and that the skeleton's pose is handed back untouched.
 """
 
 import sys
@@ -28,7 +28,7 @@ def check(name, ok, detail=""):
 
 
 def build_tube(x0, x1, radius, rings, segments, name="Tube"):
-    """Tubo aberto ao longo de +X, com anéis distribuídos no comprimento."""
+    """A tube open along +X, with rings spread along its length."""
     verts, faces = [], []
     for i in range(rings):
         x = x0 + (x1 - x0) * i / (rings - 1)
@@ -49,10 +49,10 @@ def build_tube(x0, x1, radius, rings, segments, name="Tube"):
 
 
 def build():
-    """Tronco + braço horizontal (T-pose de descanso), roupa idem."""
+    """Torso plus a horizontal arm (a T-pose at rest), and a garment to match."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    # --- esqueleto: descanso em T-pose ---
+    # --- skeleton: a T-pose at rest ---
     arm_data = bpy.data.armatures.new("Arm")
     arm = bpy.data.objects.new("Arm", arm_data)
     bpy.context.collection.objects.link(arm)
@@ -65,7 +65,7 @@ def build():
     upper.parent = spine
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    # --- corpo: tronco + braço, pesado por região ---
+    # --- body: torso plus arm, weighted by region ---
     bpy.ops.mesh.primitive_cube_add()
     body = bpy.context.active_object
     body.name = "Body"
@@ -74,7 +74,7 @@ def build():
     bpy.ops.mesh.subdivide(number_cuts=12)
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    for v in body.data.vertices:          # tronco achatado
+    for v in body.data.vertices:          # a flattened torso
         v.co.x *= 0.16
         v.co.y *= 0.11
         v.co.z = v.co.z * 0.32 + 0.30
@@ -82,9 +82,10 @@ def build():
 
     n_torso = len(body.data.vertices)
 
-    # Braço: tubo construído à mão, com anéis ao longo do comprimento. Um
-    # cilindro do Blender só tem os dois anéis das pontas, e a interpolação
-    # baricêntrica entre eles misturaria os pesos ao longo de todo o braço.
+    # The arm: a tube built by hand, with rings along its length. A Blender
+    # cylinder has only the two rings at the ends, and barycentric
+    # interpolation between those two would mix the weights along the whole
+    # arm.
     limb = build_tube(0.13, 0.75, radius=0.055, rings=9, segments=20)
     for o in bpy.context.selected_objects:
         o.select_set(False)
@@ -96,9 +97,9 @@ def build():
     vg_spine = body.vertex_groups.new(name="Spine")
     vg_arm = body.vertex_groups.new(name="ArmR")
     for v in body.data.vertices:
-        if v.index < n_torso:          # tronco inteiro no Spine
+        if v.index < n_torso:          # the whole torso on Spine
             a = 0.0
-        else:                          # braço: mistura curta junto ao ombro
+        else:                          # the arm: a short blend at the shoulder
             a = float(np.clip((v.co.x - 0.13) / 0.06, 0.0, 1.0))
         if a > 0.0:
             vg_arm.add([v.index], a, "REPLACE")
@@ -108,18 +109,19 @@ def build():
     mod = body.modifiers.new(name="Armature", type="ARMATURE")
     mod.object = arm
 
-    # --- roupa: manga tubular sobre o braço, em T-pose ---
+    # --- garment: a tube sleeve over the arm, in the T-pose ---
     g = build_tube(0.23, 0.69, radius=0.075, rings=7, segments=16,
                    name="Garment")
     return body, g, arm
 
 
 def pose_arm_down(arm, degrees=40.0):
-    """Baixa o braço: de T-pose para A-pose.
+    """Lower the arm: from the T-pose to the A-pose.
 
-    O osso aponta para +X, então o seu eixo Y local corre ao longo do braço:
-    girar nele seria uma torção, e a ponta não desceria. A rotação é montada
-    no espaço do mundo (em torno de +Y) e convertida para o espaço do osso.
+    The bone points along +X, so its own local Y axis runs along the arm:
+    turning around that would be a twist and the end would not come down.
+    The rotation is built in world space, around +Y, and converted into the
+    bone's space.
     """
     bpy.context.view_layer.objects.active = arm
     bone = arm.pose.bones["ArmR"]
@@ -131,7 +133,7 @@ def pose_arm_down(arm, degrees=40.0):
 
 
 def arm_tip_z(obj, tip_idx):
-    """Altura média da ponta do braço na malha já deformada."""
+    """Mean height of the arm's end on the deformed mesh."""
     dg = bpy.context.evaluated_depsgraph_get()
     ev = obj.evaluated_get(dg)
     me = ev.to_mesh()
@@ -142,7 +144,7 @@ def arm_tip_z(obj, tip_idx):
 
 
 def arm_weight_share(garment, name="ArmR"):
-    """Fração média do peso que foi para o osso do braço."""
+    """Mean share of the weight that went to the arm bone."""
     idx = {vg.name: vg.index for vg in garment.vertex_groups}
     if name not in idx:
         return 0.0
@@ -155,16 +157,16 @@ def arm_weight_share(garment, name="ArmR"):
     return float(np.mean(vals))
 
 
-print("=== REGRESSÃO: ROUPA T-POSE, CORPO A-POSE ===")
+print("=== REGRESSION: GARMENT IN T-POSE, BODY IN A-POSE ===")
 drapy.register()
 body, g, arm = build()
 
 tip_idx = np.where(meshdata.read_vertices(body.data)[:, 0] > 0.70)[0]
 pose_arm_down(arm, 40.0)
 tip_before = arm_tip_z(body, tip_idx)
-print(f"braço baixado 40°: ponta do braço em z={tip_before:.3f} "
+print(f"arm lowered 40 degrees: arm end at z={tip_before:.3f} "
       f"(T-pose: 0.500), pose_position={arm.data.pose_position}")
-check("o fixture realmente baixou o braço", tip_before < 0.45,
+check("the fixture really did lower the arm", tip_before < 0.45,
       f"(z={tip_before:.3f})")
 
 def configure(body, g, use_rest):
@@ -181,7 +183,7 @@ def configure(body, g, use_rest):
 
 
 def surface_gap(body, g):
-    """Distância média da roupa já vestida (posada) à pele já posada."""
+    """Mean distance from the dressed, posed garment to the posed skin."""
     dg = bpy.context.evaluated_depsgraph_get()
     eb = body.evaluated_get(dg)
     bm = eb.to_mesh()
@@ -206,29 +208,29 @@ def surface_gap(body, g):
 
 s = configure(body, g, use_rest=True)
 
-# ---------------------------------------------------- COM pose de descanso
+# ------------------------------------------------------ WITH the rest pose
 res = bpy.ops.drapy.fit()
-check("ajuste executou", res == {"FINISHED"}, f"({res})")
+check("the fit ran", res == {"FINISHED"}, f"({res})")
 res = bpy.ops.drapy.transfer_weights()
-check("transferência executou", res == {"FINISHED"}, f"({res})")
+check("the transfer ran", res == {"FINISHED"}, f"({res})")
 
 share_rest = arm_weight_share(g)
-print(f"com pose de descanso: peso no braço = {share_rest*100:.0f}%")
-check("manga herdou os pesos do BRAÇO", share_rest > 0.85,
-      f"({share_rest*100:.0f}% no osso ArmR)")
+print(f"with the rest pose: weight on the arm = {share_rest*100:.0f}%")
+check("the sleeve inherited the ARM's weights", share_rest > 0.85,
+      f"({share_rest*100:.0f}% on the ArmR bone)")
 
-check("pose do esqueleto foi devolvida",
+check("the skeleton's pose was handed back",
       arm.data.pose_position == "POSE",
       f"({arm.data.pose_position})")
 tip_after = arm_tip_z(body, tip_idx)
-check("a pose do osso continua intacta",
+check("the bone's pose is still untouched",
       abs(tip_after - tip_before) < 1e-4,
-      f"(ponta em z={tip_after:.3f})")
+      f"(end at z={tip_after:.3f})")
 
 mod = next((m for m in g.modifiers if m.type == "ARMATURE"), None)
-check("modificador Armature criado", mod is not None and mod.object is arm)
+check("the Armature modifier was created", mod is not None and mod.object is arm)
 
-# A manga, já pesada, deve SEGUIR o braço para a A-pose.
+# The sleeve, now weighted, has to FOLLOW the arm into the A-pose.
 depsgraph = bpy.context.evaluated_depsgraph_get()
 ev = g.evaluated_get(depsgraph)
 me = ev.to_mesh()
@@ -238,17 +240,17 @@ ev.to_mesh_clear()
 rest_pts = meshdata.transform_points(meshdata.read_vertices(g.data),
                                      meshdata.matrix_to_np(g.matrix_world))
 drop = float(rest_pts[:, 2].mean() - posed_pts[:, 2].mean())
-print(f"a manga desceu {drop*100:.1f} cm ao seguir o braço")
-check("manga acompanha o braço para a A-pose", drop > 0.05,
-      f"(desceu {drop*100:.1f} cm)")
+print(f"the sleeve came down {drop*100:.1f} cm following the arm")
+check("the sleeve follows the arm into the A-pose", drop > 0.05,
+      f"(came down {drop*100:.1f} cm)")
 
 gap_rest, far_rest = surface_gap(body, g)
-print(f"com pose de descanso: manga a {gap_rest*100:.1f} cm da pele "
-      f"(pior vértice {far_rest*100:.1f} cm)")
-check("a manga vestida fica junto do braço", gap_rest < 0.05,
-      f"(média {gap_rest*100:.1f} cm)")
+print(f"with the rest pose: sleeve {gap_rest*100:.1f} cm off the skin "
+      f"(worst vertex {far_rest*100:.1f} cm)")
+check("the dressed sleeve sits against the arm", gap_rest < 0.05,
+      f"(mean {gap_rest*100:.1f} cm)")
 
-# ---------------------------------------------------- SEM pose de descanso
+# ----------------------------------------------------- WITHOUT the rest pose
 body2, g2, arm2 = build()
 pose_arm_down(arm2, 40.0)
 configure(body2, g2, use_rest=False)
@@ -256,14 +258,16 @@ bpy.ops.drapy.fit()
 bpy.ops.drapy.transfer_weights()
 gap_posed, far_posed = surface_gap(body2, g2)
 share_posed = arm_weight_share(g2)
-print(f"sem pose de descanso: manga a {gap_posed*100:.1f} cm da pele "
-      f"(pior vértice {far_posed*100:.1f} cm), peso no braço {share_posed*100:.0f}%")
-# O dano aparece no PIOR vértice, não na média: o ajuste conservador mexe em
-# poucos pontos, mas os que ele puxa para a pele posada são depois girados de
-# novo pelo modificador — é esse pico que o usuário vê como um amassado.
-check("sem a correção algum vértice é deformado duas vezes",
+print(f"without the rest pose: sleeve {gap_posed*100:.1f} cm off the skin "
+      f"(worst vertex {far_posed*100:.1f} cm), weight on the arm "
+      f"{share_posed*100:.0f}%")
+# The damage shows up in the WORST vertex, not in the mean: the conservative
+# fit touches few points, but the ones it does pull onto the posed skin are
+# then turned again by the modifier. That peak is what the user sees as a
+# dent.
+check("without the correction some vertex is deformed twice",
       far_posed > far_rest * 2.0,
-      f"(pior vértice {far_posed*100:.1f} cm vs {far_rest*100:.1f} cm)")
+      f"(worst vertex {far_posed*100:.1f} cm against {far_rest*100:.1f} cm)")
 
 print("\n=== RESULT ===")
 print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")

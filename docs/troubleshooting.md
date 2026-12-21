@@ -82,7 +82,7 @@ happens on an old scene or after a manual change.
 At the armpit the sleeve vertex sits between two body surfaces facing each
 other. If the torso is closer, `find_nearest` returns the torso and the
 correction pushes the vertex away from the torso, which is straight into the arm.
-Measured in `test_axila.py` with 25 mm of clearance asked for: 19.3 mm from the
+Measured in `test_armpit.py` with 25 mm of clearance asked for: 19.3 mm from the
 arm by nearest point, 25.0 mm with the normal match.
 
 **Do not shorten Search range.** That used to be the advice in the tooltip and it was

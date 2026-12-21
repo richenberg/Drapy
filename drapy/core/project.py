@@ -102,7 +102,7 @@ def face_backed(bvh, point, surface, normal, signed, reach):
     face there, the contact is real; if there is nothing, the closest point
     was a border and it is better not to touch the vertex. **On a closed mesh
     that ray always hits**, which is why the check changes no result at all
-    on the closed fixtures: that is measured in `test_borda.py`, difference
+    on the closed fixtures: that is measured in `test_border.py`, difference
     0.0 m.
 
     Idea read from `fit.py::face_contact` of cvELD ShellFitBrush (Land-Y,

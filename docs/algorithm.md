@@ -45,7 +45,7 @@ Nearest point still gets the last word when it reports **real penetration**. The
 guide may be looking one way while a thin bone has already pierced the cloth
 somewhere else.
 
-Measured in `tests/test_axila.py`, with the sleeve 10 mm from the torso and
+Measured in `tests/test_armpit.py`, with the sleeve 10 mm from the torso and
 20 mm from the arm, asking for 25 mm of clearance: by nearest point it ends up
 **19.3 mm** from the arm, closer than it started, and with the guide ray it ends
 at **25.0 mm**, exactly the clearance asked for.
@@ -311,7 +311,7 @@ One variant was tried and dropped: extending the guard to the end of each cycle,
 to catch what projection and depenetration twist as well. Minimum area improved
 (6.1e-06) but **137 vertices started penetrating the body**, up from zero. Half
 of the way back from a flip is the way back into the body that depenetration
-just pushed out of. `tests/test_dobra.py` locks that zero in place.
+just pushed out of. `tests/test_fold.py` locks that zero in place.
 
 ### As rigid as possible, the alternative (`core/arap.py`)
 
@@ -661,7 +661,7 @@ over a relief it could not cover, which is where triangles folded. With the
 relief covered, relaxation is not asked to do the impossible and the fold does
 not form. Measured at 20 relaxation iterations: without the probes the guard
 takes the smallest area from 1.7e-07 to 2.2e-06, a thirteenfold save; with the
-probes, ungarded is already 5.7e-06. `test_dobra.py` locks both halves of that,
+probes, ungarded is already 5.7e-06. `test_fold.py` locks both halves of that,
 so the guard's original justification stays tested.
 
 ## The bust: a marker, not painting
