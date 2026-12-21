@@ -54,6 +54,14 @@ class DR_PT_main(DrapyPanelBase, Panel):
         row.enabled = s.body is not None and s.garment is not None and s.body is not s.garment
         row.operator("drapy.fit", icon="MOD_SHRINKWRAP")
 
+        # Right under the button that changes the piece, because that is
+        # where someone looks after a result they did not want.
+        row = layout.row()
+        row.enabled = _ops.has_original(s.garment)
+        row.operator("drapy.reset_garment", icon="LOOP_BACK")
+        if s.garment is not None and not _ops.has_original(s.garment):
+            layout.label(text="Original stored on the first fit", icon="DOT")
+
 
 class DR_PT_fit(DrapyPanelBase, Panel):
     bl_label = "Fit"

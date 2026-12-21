@@ -555,6 +555,125 @@ def _validate(settings) -> str | None:
     return None
 
 
+# ------------------------------------------------------- a forma original
+
+ORIGINAL_ATTR = "drapy_original"
+#: The vertex count at the time of the snapshot, kept beside it. The
+#: attribute alone cannot say whether the mesh changed: Blender resizes a
+#: point attribute along with the mesh, so after deleting a vertex the stored
+#: shape has exactly as many entries as the mesh and looks healthy. New
+#: vertices arrive holding (0, 0, 0), and restoring that collapses them onto
+#: the origin.
+ORIGINAL_COUNT = "drapy_original_count"
+
+
+def remember_original(mesh) -> bool:
+    """Store the garment's shape the first time Drapy touches it.
+
+    Kept as a `FLOAT_VECTOR` attribute on the mesh rather than in the scene:
+    it travels with the mesh through save and load, through linking and
+    through a copy of the object, and it costs one attribute. A scene level
+    stash would be stale the moment the user duplicated the piece.
+
+    Returns whether it wrote anything. Called on every fit and every brush
+    session, and does nothing after the first.
+    """
+    if mesh is None or len(mesh.vertices) == 0:
+        return False
+    if mesh.attributes.get(ORIGINAL_ATTR) is not None:
+        return False
+    attr = mesh.attributes.new(ORIGINAL_ATTR, "FLOAT_VECTOR", "POINT")
+    flat = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", flat)
+    attr.data.foreach_set("vector", flat)
+    mesh[ORIGINAL_COUNT] = len(mesh.vertices)
+    return True
+
+
+def read_original(mesh):
+    """The stored shape as a flat float32 array, or `None` if there is none.
+
+    A vertex count that no longer matches means the user edited the mesh
+    after the snapshot, and there is no honest way to map the old positions
+    onto the new vertices. Saying so beats restoring nonsense.
+    """
+    if mesh is None:
+        return None
+    attr = mesh.attributes.get(ORIGINAL_ATTR)
+    if attr is None or len(attr.data) != len(mesh.vertices):
+        return None
+    if mesh.get(ORIGINAL_COUNT) != len(mesh.vertices):
+        return None
+    flat = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    attr.data.foreach_get("vector", flat)
+    return flat
+
+
+def has_original(obj) -> bool:
+    return (
+        obj is not None
+        and obj.type == "MESH"
+        and obj.data.attributes.get(ORIGINAL_ATTR) is not None
+    )
+
+
+class DR_OT_reset_garment(Operator):
+    bl_idname = "drapy.reset_garment"
+    bl_label = "Reset the garment"
+    bl_description = (
+        "Puts the garment back to the shape it had before Drapy first "
+        "touched it, so you can start the fit over from a clean piece. The "
+        "snapshot is taken automatically on the first fit or the first brush "
+        "stroke. Weights, modifiers and the skeleton are not touched: this "
+        "only moves vertices back"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return has_original(context.scene.drapy.garment)
+
+    def execute(self, context):
+        s = context.scene.drapy
+        garment = s.garment
+        if garment is None:
+            self.report({"ERROR"}, "Pick the garment mesh.")
+            return {"CANCELLED"}
+        if garment.mode != "OBJECT":
+            self.report({"ERROR"}, "Leave edit or paint mode first.")
+            return {"CANCELLED"}
+
+        mesh = garment.data
+        original = read_original(mesh)
+        if original is None:
+            if mesh.attributes.get(ORIGINAL_ATTR) is None:
+                self.report(
+                    {"ERROR"},
+                    "There is no stored shape for this piece. Drapy takes the "
+                    "snapshot on the first fit or the first brush stroke.",
+                )
+            else:
+                self.report(
+                    {"ERROR"},
+                    "The stored shape has a different vertex count: the mesh "
+                    "was edited after the snapshot, so it cannot be restored.",
+                )
+            return {"CANCELLED"}
+
+        current = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+        mesh.vertices.foreach_get("co", current)
+        moved = int(
+            (np.linalg.norm(
+                current.reshape(-1, 3) - original.reshape(-1, 3), axis=1
+            ) > 1e-9).sum()
+        )
+
+        mesh.vertices.foreach_set("co", original)
+        mesh.update()
+        self.report({"INFO"}, f"Garment reset: {moved} vertex(es) put back")
+        return {"FINISHED"}
+
+
 # ------------------------------------------------------------------ ajustar
 
 
@@ -581,6 +700,7 @@ class DR_OT_fit(Operator):
             return {"CANCELLED"}
 
         start = time.perf_counter()
+        remember_original(s.garment.data)
         armature = find_armature(s.body)
         bust_note = ""
 
@@ -595,6 +715,7 @@ class DR_OT_fit(Operator):
                 gm = meshdata.matrix_to_np(garment.matrix_world)
                 pos_local = meshdata.read_vertices(gmesh)
                 pos_world = meshdata.transform_points(pos_local, gm)
+                before_world = pos_world.copy()
                 tris = meshdata.read_triangles(gmesh)
                 edges = meshdata.read_edges(gmesh)
 
@@ -654,6 +775,11 @@ class DR_OT_fit(Operator):
 
                 gmesh.vertices.foreach_set("co", new_local.astype(np.float32).ravel())
                 gmesh.update()
+
+                shift = (
+                    float(np.linalg.norm(new_world - before_world, axis=1).max())
+                    if len(before_world) else 0.0
+                )
             finally:
                 _release(owner)
 
@@ -668,6 +794,17 @@ class DR_OT_fit(Operator):
             + (", in the rest pose" if rested else "")
         )
         self.report({"INFO"}, msg)
+        # Clicking again on a piece that is already fitted looks like a
+        # button that does nothing. It is not: there was nothing left to
+        # correct. Say so, because silence reads as a bug.
+        if shift < 1e-6:
+            self.report(
+                {"WARNING"},
+                "Nothing moved: this piece already meets the clearance "
+                "everywhere, so there was nothing to correct. To start over "
+                "from the original shape use Reset the garment; to take it in "
+                "further raise Tighten or Minimum clearance.",
+            )
         if bust_note == BUST_NO_BODY:
             self.report(
                 {"WARNING"},
@@ -1673,6 +1810,7 @@ class DR_OT_brush(Operator):
 
         self.bvh, _, _, _, _, self.owner = _body_bvh(context, s)
         self.read_garment(context)
+        remember_original(self.gmesh)
         if s.brush_mirror:
             self.mirror = brush.mirror_matrix(self.matrix)
 
@@ -1827,6 +1965,7 @@ CLASSES = (
     DR_OT_clear_rigidity,
     DR_OT_bust_report,
     DR_OT_brush,
+    DR_OT_reset_garment,
 )
 
 
