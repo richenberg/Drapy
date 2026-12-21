@@ -1,8 +1,8 @@
 """Drapy: automatic 3D garment fitting to a character body, inside Blender.
 
-Four stages, run in short alternating cycles: projection (shrinkwrap), rigidity
-by clusters, cloth relaxation and depenetration. Plus weight transfer with an
-uncertainty estimate.
+Five stages, run in short alternating cycles: projection (shrinkwrap), rigidity
+by clusters, cloth relaxation, depenetration and probes inside the faces. Plus
+weight transfer with an uncertainty estimate.
 
 Everything runs locally. Nothing is sent over the network.
 
@@ -26,7 +26,7 @@ bl_info = {
     "version": (0, 1, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > sidebar (N) > Drapy",
-    "description": "Fits garments to a body: shrinkwrap, rigidity, relaxation, depenetration and weight transfer",
+    "description": "Fits garments to a body: shrinkwrap, rigidity, relaxation, depenetration, probes and weight transfer",
     "doc_url": "https://github.com/richenberg/Drapy",
     "license": "SPDX:GPL-3.0-or-later",
     "category": "Object",

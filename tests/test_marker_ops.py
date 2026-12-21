@@ -220,7 +220,7 @@ def main():
     with Catch() as c:
         r = run(bpy.ops.drapy.fit)
     check("Ajustar executou", r == {"FINISHED"})
-    check("o resumo diz de quanto foi o puxão", "puxão" in c.last("INFO"),
+    check("o resumo diz de quanto foi o puxão", "pulled" in c.last("INFO"),
           f"({c.last('INFO')[:80]})")
 
     depois = world_z(garment, cup_i)

@@ -453,8 +453,8 @@ def _bust_pairing(
     # user think the marker was ignored when the piece has just moved 10 cm.
     worst = float(max(np.linalg.norm(d) for d in deltas))
     nota = (
-        f"busto: puxão de {worst * 100:.1f} cm em "
-        f"{int((mask > 0.5).sum())} vértices"
+        f"bust: pulled {worst * 100:.1f} cm on "
+        f"{int((mask > 0.5).sum())} vertices"
     )
 
     bvh, tri_idx = meshdata.build_region_bvh(body_pos, body_tris, body_mask)
