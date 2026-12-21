@@ -1,17 +1,17 @@
-"""Transferência de pesos de skinning, do corpo para a roupa.
+"""Skinning weight transfer, from the body to the garment.
 
-Reproduz a abordagem do METATAILOR, que é mais cuidadosa que o
-"Data Transfer" comum do Blender:
+Reproduces the scheme of METATAILOR, which is more careful than Blender's
+ordinary "Data Transfer":
 
-* amostra o **ponto mais próximo sobre o triângulo** e interpola os pesos dos
-  três vértices por coordenadas baricêntricas (`CompactedWeightTransferNearestJob`);
-* aplica *distance fudging* (`WeightTransferDistanceFudging`), misturando
-  amostras vizinhas conforme a distância, para não criar costuras;
-* estima **incerteza** por divergência de normal
-  (`AddWeightingUncertaintyByNormalDifferenceFromNearestJob`) e por
-  discordância com os vizinhos (`AddWeightingUncertaintyByDifferenceFromOtherJob`);
-* suaviza os pesos **apenas onde a incerteza é alta**
-  (`BlendUncertainWeightsSmoothing`), preservando definição no resto.
+* samples the **nearest point on the triangle** and interpolates the weights of
+  the three vertices by barycentric coordinates (`CompactedWeightTransferNearestJob`);
+* applies *distance fudging* (`WeightTransferDistanceFudging`), blending
+  neighbouring samples according to distance, so as not to create seams;
+* estimates **uncertainty** from normal divergence
+  (`AddWeightingUncertaintyByNormalDifferenceFromNearestJob`) and from
+  disagreement with the neighbours (`AddWeightingUncertaintyByDifferenceFromOtherJob`);
+* smooths the weights **only where the uncertainty is high**
+  (`BlendUncertainWeightsSmoothing`), preserving definition everywhere else.
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ from .meshdata import Topology, normalize
 
 
 def body_weight_matrix(mesh, n_groups: int) -> np.ndarray:
-    """Matriz densa (n_vértices, n_grupos) com os pesos do corpo.
+    """Dense (n_vertices, n_groups) matrix with the body's weights.
 
-    `v.groups` não tem acesso via `foreach_get`, então o laço é inevitável.
+    `v.groups` has no `foreach_get` access, so the loop is unavoidable.
     """
     n = len(mesh.vertices)
     w = np.zeros((n, n_groups), dtype=np.float64)
@@ -37,7 +37,7 @@ def body_weight_matrix(mesh, n_groups: int) -> np.ndarray:
 
 
 def barycentric(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
-    """Coordenadas baricêntricas de `p` no triângulo (a,b,c)."""
+    """Barycentric coordinates of `p` in the triangle (a,b,c)."""
     v0, v1, v2 = b - a, c - a, p - a
     d00 = float(np.dot(v0, v0))
     d01 = float(np.dot(v0, v1))
@@ -71,13 +71,14 @@ def transfer(
     region_bvh=None,
     region_tris: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Devolve (n_vértices_roupa, n_grupos) com os pesos transferidos.
+    """Returns (n_garment_vertices, n_groups) with the transferred weights.
 
-    `region_mask` + `region_bvh` pareiam uma parte da roupa com a parte
-    correspondente do corpo, pelo mesmo motivo do ajuste: sobre o seio, o
-    ponto mais próximo é a costela, e a roupa herda os pesos do tronco em vez
-    dos ossos de peito — aí a mama se move e o tecido fica parado.
-    `region_tris` são os índices, na malha cheia, dos triângulos do sub-BVH.
+    `region_mask` + `region_bvh` pair a part of the garment with the
+    corresponding part of the body, for the same reason as in the fit: over
+    the breast, the nearest point is the rib, and the garment inherits torso
+    weights instead of chest bone weights, so the breast moves and the fabric
+    stays put. `region_tris` are the indices, in the full mesh, of the
+    sub-BVH's triangles.
     """
     n = len(garment_pos)
     n_groups = body_weights.shape[1]
@@ -92,7 +93,7 @@ def transfer(
                 Vector(garment_pos[i]), search_distance
             )
             if loc is not None and ti is not None:
-                # O sub-BVH numera os próprios triângulos; traduz de volta.
+                # The sub-BVH numbers its own triangles; translate back.
                 tri_index = int(region_tris[ti]) if region_tris is not None else int(ti)
 
         if loc is None or tri_index is None:
@@ -106,33 +107,33 @@ def transfer(
         a, b, c = body_pos[tri[0]], body_pos[tri[1]], body_pos[tri[2]]
         bary = barycentric(np.array(loc), a, b, c)
 
-        # Interpolação baricêntrica dos pesos dos três vértices.
+        # Barycentric interpolation of the three vertices' weights.
         out[i] = (
             body_weights[tri[0]] * bary[0]
             + body_weights[tri[1]] * bary[1]
             + body_weights[tri[2]] * bary[2]
         )
 
-        # --- incerteza por divergência de normal ---
+        # --- uncertainty from normal divergence ---
         gn = garment_normals[i]
         bn = np.array(nrm)
         align = float(np.dot(gn, bn))
-        # 1 quando as normais concordam, 0 quando são opostas.
+        # 1 when the normals agree, 0 when they are opposite.
         normal_conf = np.clip((align + 1.0) * 0.5, 0.0, 1.0)
 
-        # --- incerteza por distância ---
+        # --- uncertainty from distance ---
         dist_conf = 1.0 - np.clip(dist / max(search_distance, 1e-9), 0.0, 1.0)
 
         uncertainty[i] = 1.0 - (normal_conf * 0.7 + dist_conf * 0.3)
 
-    # --- incerteza por discordância com os vizinhos ---
+    # --- uncertainty from disagreement with the neighbours ---
     neighbor_avg = topo.neighbor_average(out)
     disagreement = np.linalg.norm(out - neighbor_avg, axis=1)
     if disagreement.max() > 1e-9:
         disagreement = disagreement / disagreement.max()
     uncertainty = np.clip(uncertainty * 0.6 + disagreement * 0.4, 0.0, 1.0)
 
-    # --- suaviza só onde está duvidoso ---
+    # --- smooth only where it is in doubt ---
     mask = np.clip(
         (uncertainty - uncertainty_threshold) / max(1.0 - uncertainty_threshold, 1e-9),
         0.0,
@@ -140,7 +141,7 @@ def transfer(
     )
     out = topo.smooth(out, smooth_iterations, factor=0.5, mask=mask)
 
-    # Pesos não podem ser negativos nem somar diferente de 1.
+    # Weights cannot be negative, nor sum to anything but 1.
     np.clip(out, 0.0, None, out=out)
     total = out.sum(axis=1, keepdims=True)
     np.divide(out, total, out=out, where=total > 1e-9)
@@ -148,10 +149,10 @@ def transfer(
 
 
 def prune(weights: np.ndarray, max_influences: int) -> np.ndarray:
-    """Mantém só as N maiores influências por vértice e renormaliza.
+    """Keeps only the N largest influences per vertex and renormalises.
 
-    Motores de jogo costumam aceitar 4 ossos por vértice; podar aqui evita
-    surpresas na exportação e deixa a gravação dos grupos muito mais rápida.
+    Game engines usually accept 4 bones per vertex; pruning here avoids
+    surprises on export and makes writing the groups much faster.
     """
     if max_influences <= 0 or max_influences >= weights.shape[1]:
         return weights

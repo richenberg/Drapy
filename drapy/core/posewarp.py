@@ -1,22 +1,23 @@
-"""Pose warp: grava a roupa ajustada de volta na pose de descanso.
+"""Pose warp: write the fitted garment back into the rest pose.
 
-Quando a pose de descanso do rig **já é** a A-pose e a roupa veio em T-pose,
-ir para a pose de descanso não resolve nada: o descompasso está na malha, não
-na pose. O caminho é o inverso — posar o corpo **temporariamente** na pose da
-roupa, ajustar e transferir pesos ali, e então desfazer na malha a deformação
-que o esqueleto aplicaria, de modo que a malha guardada seja a da pose de
-descanso.
+When the rig's rest pose **already is** the A-pose and the garment came in
+T-pose, going to the rest pose solves nothing: the mismatch is in the mesh,
+not in the pose. The way round is the reverse: pose the body **temporarily**
+in the garment's pose, fit and transfer weights there, and then undo in the
+mesh the deformation the skeleton would apply, so that the stored mesh is the
+rest pose one.
 
-É esse último passo que falta no "quick rig" feito à mão: sem ele a peça
-parece certa na tela, mas a malha guardada continua em T-pose — e assim que o
-esqueleto volta ao descanso a roupa volta a abrir os braços.
+It is that last step that is missing from a "quick rig" done by hand: without
+it the piece looks right on screen, but the stored mesh is still in T-pose,
+and as soon as the skeleton goes back to rest the garment opens its arms
+again.
 
-Matemática, para uma deformação linear (LBS) como a do modificador Armature:
+The maths, for a linear deformation (LBS) like the Armature modifier's:
 
-    v_deformada = ( Σ_j w_j · pose_j · descanso_j⁻¹ ) · v
+    v_deformed = ( Σ_j w_j · pose_j · rest_j⁻¹ ) · v
 
-Chamando a soma de `M`, queremos a malha `v'` que, deformada pela pose
-temporária, resulte na peça já ajustada `v_fit`:
+Calling that sum `M`, we want the mesh `v'` that, deformed by the temporary
+pose, comes out as the already fitted piece `v_fit`:
 
     M · v' = v_fit   ⟹   v' = M⁻¹ · v_fit
 """
@@ -29,29 +30,30 @@ EPS = 1e-9
 
 
 def skin_matrices(pose_mats: np.ndarray, rest_mats: np.ndarray) -> np.ndarray:
-    """`M_j = pose_j @ descanso_j⁻¹`, no espaço do esqueleto.
+    """`M_j = pose_j @ rest_j⁻¹`, in skeleton space.
 
-    `pose_mats` e `rest_mats` são (B,4,4): `pose_bone.matrix` e
-    `bone.matrix_local`, ambos em espaço do esqueleto.
+    `pose_mats` and `rest_mats` are (B,4,4): `pose_bone.matrix` and
+    `bone.matrix_local`, both in skeleton space.
     """
     return pose_mats @ np.linalg.inv(rest_mats)
 
 
 def change_space(mats: np.ndarray, pre: np.ndarray, post: np.ndarray) -> np.ndarray:
-    """Leva matrizes de um espaço para outro: `post @ M @ pre`.
+    """Takes matrices from one space to another: `post @ M @ pre`.
 
-    Para sair do espaço do esqueleto e entrar no espaço local da roupa:
-    `pre = esqueleto⁻¹ @ roupa`, `post = roupa⁻¹ @ esqueleto`.
+    To leave skeleton space and enter the garment's local space:
+    `pre = skeleton⁻¹ @ garment`, `post = garment⁻¹ @ skeleton`.
     """
     return post @ mats @ pre
 
 
 def blend(weights: np.ndarray, mats: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Mistura linear por vértice: `Σ_j w_ij M_j`, com pesos normalizados.
+    """Linear blend per vertex: `Σ_j w_ij M_j`, with normalised weights.
 
-    Devolve `(mats_por_vertice (N,4,4), validos (N,) bool)`. Um vértice sem
-    peso nenhum não é deformado pelo modificador, então fica inválido — e
-    quem chama deve deixá-lo parado, não aplicar uma matriz degenerada.
+    Returns `(mats_per_vertex (N,4,4), valid (N,) bool)`. A vertex with no
+    weight at all is not deformed by the modifier, so it comes out invalid,
+    and the caller should leave it where it is instead of applying a
+    degenerate matrix.
     """
     totals = weights.sum(axis=1)
     valid = totals > EPS
@@ -61,15 +63,15 @@ def blend(weights: np.ndarray, mats: np.ndarray) -> tuple[np.ndarray, np.ndarray
 
 
 def unskin(verts: np.ndarray, mats: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, int]:
-    """Aplica `M⁻¹` a cada vértice. Devolve `(posições, n_ignorados)`.
+    """Applies `M⁻¹` to each vertex. Returns `(positions, n_ignored)`.
 
-    Vértices inválidos — sem peso, ou com uma mistura degenerada (acontece
-    quando pesos opostos se cancelam) — ficam onde estavam.
+    Invalid vertices, with no weight, or with a degenerate blend (which
+    happens when opposing weights cancel out), stay where they were.
     """
     out = verts.copy()
 
-    # Uma mistura de matrizes afins com pesos que somam 1 continua afim, então
-    # basta o determinante do bloco 3x3 para achar as degeneradas.
+    # A blend of affine matrices with weights summing to 1 is still affine, so
+    # the determinant of the 3x3 block is enough to find the degenerate ones.
     dets = np.linalg.det(mats[:, :3, :3])
     usable = valid & (np.abs(dets) > 1e-8)
 
@@ -84,7 +86,7 @@ def unskin(verts: np.ndarray, mats: np.ndarray, valid: np.ndarray) -> tuple[np.n
 
 
 def skin(verts: np.ndarray, mats: np.ndarray, valid: np.ndarray) -> np.ndarray:
-    """Aplica `M` a cada vértice — o caminho direto, usado nos testes."""
+    """Applies `M` to each vertex, the forward path, used in the tests."""
     out = verts.copy()
     if valid.any():
         pts = np.concatenate([verts[valid], np.ones((int(valid.sum()), 1))], axis=1)

@@ -1,15 +1,15 @@
-"""Etapa 1 — projeção tipo *shrinkwrap*.
+"""Stage 1: *shrinkwrap* style projection.
 
-Reproduz o esquema do METATAILOR: constrói raios para **dentro e para fora**
-(`ConstructRaysForShrinkwrappingInward/Outward`), converte acertos em
-deslocamentos (`ShrinkwrapHitsToOffsets...`) e descarta acertos ruins
-(`InvalidateHits`). Um `find_nearest` serve de rede de segurança.
+Reproduces the scheme of METATAILOR: it builds rays **inward and outward**
+(`ConstructRaysForShrinkwrappingInward/Outward`), turns hits into offsets
+(`ShrinkwrapHitsToOffsets...`) and discards bad hits (`InvalidateHits`). A
+`find_nearest` serves as a safety net.
 
-**Ponto central: a folga é por vértice, não global.**
-A folga de um casaco *é* o desenho dele — a barra solta, a frente aberta, a
-manga larga. Puxar todo vértice para uma mesma distância da pele transforma
-qualquer peça num collant. Por isso a folga original de cada vértice é medida
-antes de tudo e usada como alvo.
+**The central point: the clearance is per vertex, not global.**
+The clearance of a coat *is* its design: the loose hem, the open front, the
+wide sleeve. Pulling every vertex to the same distance from the skin turns
+any piece into a catsuit. So each vertex's original clearance is measured
+before anything else and used as the target.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from mathutils import Vector
 
 
 def measure_standoff(verts: np.ndarray, bvh, search_distance: float) -> np.ndarray:
-    """Distância com sinal de cada vértice à pele (negativa = dentro).
+    """Signed distance from each vertex to the skin (negative = inside).
 
-    `NaN` onde não há corpo ao alcance. Medida uma única vez, sobre a malha
-    original, para servir de referência de folga.
+    `NaN` where there is no body within range. Measured once only, on the
+    original mesh, to serve as the clearance reference.
     """
     n = len(verts)
     out = np.full(n, np.nan)
@@ -36,28 +36,29 @@ def measure_standoff(verts: np.ndarray, bvh, search_distance: float) -> np.ndarr
     return out
 
 
-#: Cosseno mínimo entre a normal do corpo e o raio. Abaixo disso o acerto é
-#: rasante — a superfície está quase paralela ao raio e a normal ali não diz
-#: nada confiável sobre "de que lado está o corpo".
+#: Minimum cosine between the body normal and the ray. Below that the hit is
+#: grazing: the surface is nearly parallel to the ray and the normal there
+#: says nothing reliable about "which side the body is on".
 _MIN_ALIGN = 0.25
 
-#: Quantas faces rasantes ou de costas o raio pode atravessar antes de
-#: desistir. Numa axila ou num vinco o raio raspa várias antes de achar a
-#: face que realmente olha para o vértice.
+#: How many grazing or backfacing faces the ray may pass through before
+#: giving up. In an armpit or a crease the ray scrapes several of them before
+#: finding the face that really faces the vertex.
 _MAX_PASS = 8
 
 
 def _ray_contact(bvh, origin, direction, reach, min_align=_MIN_ALIGN):
-    """Primeiro acerto ao longo de `direction` que de fato olha para a origem.
+    """First hit along `direction` that actually faces the origin.
 
-    Descarta dois tipos de acerto ruim e, em vez de desistir, **avança a
-    origem e tenta de novo**:
+    It discards two kinds of bad hit and, instead of giving up, **advances
+    the origin and tries again**:
 
-    * *de costas* — a face aponta para o mesmo lado do raio (`nrm · dir > 0`);
-      é a parede de trás do corpo, vista por dentro;
-    * *rasante* — a face é quase paralela ao raio; a normal ali é ambígua.
+    * *backfacing*, the face points the same way as the ray
+      (`nrm · dir > 0`); it is the far wall of the body, seen from inside;
+    * *grazing*, the face is nearly parallel to the ray; the normal there is
+      ambiguous.
 
-    Devolve `(loc, nrm, dist_total)` ou `None`.
+    Returns `(loc, nrm, dist_total)` or `None`.
     """
     o = Vector(origin)
     d = Vector(direction)
@@ -72,8 +73,8 @@ def _ray_contact(bvh, origin, direction, reach, min_align=_MIN_ALIGN):
             return None
         if nrm.dot(d) <= -min_align:
             return loc, nrm, travelled + dist
-        # Acerto ruim: passa por ele e continua. O épsilon evita reacertar a
-        # mesma face por erro de arredondamento.
+        # Bad hit: pass through it and carry on. The epsilon avoids hitting
+        # the same face again through rounding error.
         step = dist + 1e-6
         o = o + d * step
         travelled += step
@@ -83,48 +84,49 @@ def _ray_contact(bvh, origin, direction, reach, min_align=_MIN_ALIGN):
 
 
 def face_backed(bvh, point, surface, normal, signed, reach):
-    """Existe face de verdade na direção em que este contato manda empurrar?
+    """Is there a real face in the direction this contact wants to push?
 
-    O `find_nearest` devolve o ponto mais próximo da superfície e a normal do
-    **triângulo** onde ele caiu. Quando esse ponto cai numa **borda aberta**
-    da malha do corpo, a normal dali não diz nada sobre de que lado o corpo
-    está, e o sinal sai errado por muito.
+    `find_nearest` returns the closest point on the surface and the normal of
+    the **triangle** it landed on. When that point lands on an **open border**
+    of the body mesh, the normal there says nothing about which side the body
+    is on, and the sign comes out wrong by a lot.
 
-    O caso mínimo é um tubo sem tampa. Para um vértice logo acima da boca,
-    sobre o eixo, o ponto mais próximo é o aro e a normal do aro é radial:
-    `(vértice - aro) · normal` dá **-300 mm**, o vértice é declarado 30 cm
-    dentro do corpo, e a correção o teleporta radialmente para longe. Corpos
-    abertos são a regra — torso cortado na cintura, cabeça sem pescoço, uma
-    peça servindo de corpo.
+    The minimal case is a tube with no cap. For a vertex just above the
+    mouth, on the axis, the closest point is the rim and the rim's normal is
+    radial: `(vertex - rim) · normal` gives **-300 mm**, the vertex is
+    declared 30 cm inside the body, and the correction teleports it radially
+    away. Open bodies are the rule: a torso cut at the waist, a head with no
+    neck, a prop standing in for a body.
 
-    O remédio é um raio na direção da correção: se há face ali, o contato é
-    real; se não há nada, o ponto mais próximo era borda e é melhor não tocar
-    no vértice. **Em malha fechada esse raio sempre acerta**, e por isso a
-    verificação não muda resultado nenhum nos fixtures fechados — isso está
-    medido no `test_borda.py`, diferença 0,0 m.
+    The cure is a ray along the direction of the correction: if there is a
+    face there, the contact is real; if there is nothing, the closest point
+    was a border and it is better not to touch the vertex. **On a closed mesh
+    that ray always hits**, which is why the check changes no result at all
+    on the closed fixtures: that is measured in `test_borda.py`, difference
+    0.0 m.
 
-    Ideia lida do `fit.py::face_contact` do cvELD ShellFitBrush (Land-Y,
-    GPL-3.0-or-later); o código é daqui.
+    Idea read from `fit.py::face_contact` of cvELD ShellFitBrush (Land-Y,
+    GPL-3.0-or-later); the code is local.
     """
     dist = float(np.linalg.norm(point - surface))
     if dist < 1e-8:
-        # Encostado na superfície: não há direção confiável, e também não há
-        # teleporte possível. Aceita.
+        # Right against the surface: there is no reliable direction, and no
+        # possible teleport either. Accept it.
         return True
-    # De fora, o corpo está contra a normal; de dentro, a favor dela.
+    # From outside, the body lies against the normal; from inside, along it.
     direction = -normal if signed >= 0.0 else normal
     span = max(dist * 2.0, reach) + 1e-8
     return bvh.ray_cast(Vector(point), Vector(direction), span)[0] is not None
 
 
 def _nearest(verts, i, bvh, region_bvh, region_mask, max_distance):
-    """Ponto do corpo correspondente a este vértice.
+    """Body point matching this vertex.
 
-    Quando o vértice pertence a uma região pareada (o busto, por exemplo), a
-    consulta vai primeiro à **sub-malha daquela região**. Sem isso, o ponto
-    mais próximo de um vértice sobre o seio costuma ser a costela logo abaixo
-    dele: o vértice assenta ali e a própria mama fica para fora do tecido.
-    O corpo inteiro continua valendo como rede de segurança.
+    When the vertex belongs to a paired region (the bust, for example), the
+    query goes first to the **sub mesh of that region**. Without it, the
+    closest point to a vertex on the breast is usually the rib just below it:
+    the vertex settles there and the breast itself ends up outside the
+    fabric. The whole body still counts as a safety net.
     """
     if region_bvh is not None and region_mask is not None and region_mask[i] > 0.5:
         loc, nrm, idx, dist = region_bvh.find_nearest(Vector(verts[i]), max_distance)
@@ -144,118 +146,121 @@ def project_preserve(
     normals: np.ndarray | None = None,
     require_face: bool = True,
 ):
-    """Modo conservador: corrige **só quem viola a folga mínima**.
+    """Conservative mode: corrects **only what violates minimum clearance**.
 
-    Com a peça já posicionada no corpo, "ajustar" não deve reprojetar tudo —
-    deve resolver a interpenetração e deixar o resto onde está. Um vértice
-    que já está confortável não é tocado.
+    With the piece already placed on the body, "fitting" should not reproject
+    everything: it should resolve the interpenetration and leave the rest
+    where it is. A vertex that is already comfortable is not touched.
 
-    Tudo aqui usa **uma única consulta** (`find_nearest`): medir a folga com
-    uma consulta e aplicar a correção usando outra foi o erro que colapsou
-    casacos — a folga medida no peito acabava aplicada num ponto do corpo a
-    15 cm de distância, teletransportando o vértice.
+    Everything here uses **a single query** (`find_nearest`): measuring the
+    clearance with one query and applying the correction with another was the
+    mistake that collapsed coats, because the clearance measured at the chest
+    ended up applied at a body point 15 cm away, teleporting the vertex.
 
-    `tighten` (0..1) aperta também os vértices folgados, em direção à folga
-    mínima, para quando o usuário quiser uma peça mais justa.
+    `tighten` (0..1) also tightens the loose vertices, towards the minimum
+    clearance, for when the user wants a closer fitting piece.
 
-    **A correção é só ao longo da normal, nunca de lado.** O alvo não é o
-    ponto `superfície + normal × folga`, e sim a *desigualdade* contra o plano
-    tangente: `normal · ponto ≥ normal · superfície + folga`. A diferença
-    entre as duas formas é exatamente a componente tangencial — e é ela que
-    pregava o vértice.
+    **The correction runs along the normal only, never sideways.** The target
+    is not the point `surface + normal × clearance`, it is the *inequality*
+    against the tangent plane: `normal · point ≥ normal · surface + clearance`.
+    The difference between the two forms is exactly the tangential component,
+    and that component is what pinned the vertex down.
 
-    Com o alvo pontual, um vértice sobre a mama tem como vizinho mais próximo
-    a costela logo abaixo, e era arrastado para cima dela: deslizava para
-    baixo, para dentro do vinco, e ali ficava, porque de lá a costela continua
-    sendo o vizinho mais próximo. Descartando a componente tangencial, o
-    vértice só é empurrado para fora; de lado ele fica **livre para deslizar**
-    pela pele, levado pela relaxação, até achar onde o tecido de fato cabe.
+    With the point target, a vertex on the breast has the rib just below it
+    as its closest neighbour, and it was dragged on top of that rib: it slid
+    down, into the crease, and stayed there, because from there the rib is
+    still the closest neighbour. Dropping the tangential component, the vertex
+    is only pushed outwards; sideways it is **free to slide** along the skin,
+    carried by the relaxation, until it finds where the fabric actually fits.
 
-    Medido no torso redondo do `test_bust.py`, essa troca sozinha **não mudou
-    nada** (10,1 → 10,2 mm de folga; 835 → 835 vértices de mama furando o
-    pano). Num corpo convexo o ponto mais próximo já fica quase na direção da
-    normal, e a componente tangencial é desprezível. Ela só aparece onde o
-    corpo é côncavo — vinco sob a mama, axila, vão do pescoço. Está aqui por
-    ser a formulação correta de um shrinkwrap, não por um ganho medido.
+    Measured on the round torso of `test_bust.py`, that swap on its own
+    **changed nothing** (10.1 → 10.2 mm of clearance; 835 → 835 breast
+    vertices coming through the cloth). On a convex body the closest point
+    already sits nearly along the normal, and the tangential component is
+    negligible. It only shows up where the body is concave: the crease under
+    the breast, the armpit, the hollow of the neck. It is here because it is
+    the correct formulation of a shrinkwrap, not because of a measured gain.
 
-    `normals` (as normais da roupa) liga a **correspondência por raio
-    guiado** — veja `_ray_contact`. É ela que resolve a axila; sem normais o
-    comportamento é o antigo, só por ponto mais próximo.
+    `normals` (the garment normals) turns on **guided ray correspondence**,
+    see `_ray_contact`. That is what resolves the armpit; with no normals the
+    behaviour is the old one, nearest point only.
 
-    `require_face` exige que exista face de verdade na direção da correção —
-    veja `face_backed`. Protege contra borda aberta na malha do corpo, onde o
-    sinal sai invertido e o vértice é teleportado. Em malha fechada não muda
-    nada.
+    `require_face` demands a real face in the direction of the correction,
+    see `face_backed`. It protects against an open border in the body mesh,
+    where the sign comes out inverted and the vertex is teleported. On a
+    closed mesh it changes nothing.
     """
     n = len(verts)
     targets = verts.copy()
     valid = np.zeros(n, dtype=np.float64)
 
-    # A folga mínima é por vértice: uma região pareada (o busto) pede mais.
+    # Minimum clearance is per vertex: a paired region (the bust) wants more.
     mo = np.broadcast_to(np.asarray(min_offset, dtype=np.float64), (n,))
 
-    # Numa região pareada o usuário já disse com que parte do corpo casar; o
-    # raio não tem o direito de desmentir a marcação dele.
+    # In a paired region the user has already said which part of the body to
+    # match; the ray has no right to contradict their painting.
     paired = region_bvh is not None and region_mask is not None
     use_rays = normals is not None
 
     for i in range(n):
         loc, nrm, _, _ = _nearest(verts, i, bvh, region_bvh, region_mask, max_distance)
         if loc is None:
-            continue  # corpo longe demais: não é problema nosso
+            continue  # body too far away: not our problem
 
         surface = np.array(loc)
         normal = np.array(nrm)
         signed = float(np.dot(verts[i] - surface, normal))
         want = float(mo[i])
 
-        # O raio guiado custa caro — é o dobro de consultas ao BVH, e mais a
-        # cada face rasante atravessada. Mas ele só pode mudar a resposta de
-        # quem está violando a folga: `find_nearest` devolve o mínimo global,
-        # então se o vizinho mais próximo já está a `want` de distância,
-        # nenhuma outra superfície do corpo está mais perto que isso, e o
-        # vértice ficaria parado de qualquer jeito. A guarda é otimização
-        # pura: o resultado sai bit a bit igual (diferença 0,0 m medida).
-        # Medido no mesmo processo, melhor de 3, em 24 k vértices: 4,70 s sem
-        # raio nenhum, 5,15 s com raio e guarda, 6,53 s sem a guarda.
+        # The guided ray is expensive: it doubles the BVH queries, and more
+        # for every grazing face crossed. But it can only change the answer
+        # for a vertex violating its clearance: `find_nearest` returns the
+        # global minimum, so if the closest neighbour is already `want` away,
+        # no other body surface is nearer than that, and the vertex would
+        # have stayed put anyway. The guard is pure optimisation: the result
+        # comes out bit for bit identical (difference 0.0 m, measured).
+        # Measured in one process, best of 3, on 24 k vertices: 4.70 s with
+        # no ray at all, 5.15 s with ray and guard, 6.53 s without the guard.
         if use_rays and (signed < want or tighten > 0.0):
             if not (paired and region_mask[i] > 0.5):
                 nvec = Vector(normals[i])
                 if nvec.length_squared > 1e-18:
-                    # A roupa veste o corpo que está do lado de DENTRO dela, ou
-                    # seja, na direção oposta à sua normal. Esse raio responde
-                    # "que parte do corpo está sob este vértice" — na axila, o
-                    # braço, e não o tronco que por acaso está mais perto.
+                    # The garment dresses the body on its INSIDE, that is, in
+                    # the direction opposite to its normal. This ray answers
+                    # "what part of the body is under this vertex": in the
+                    # armpit, the arm, and not the torso that happens to be
+                    # nearer.
                     guided = _ray_contact(bvh, verts[i], -nvec, max_distance)
                     if guided is not None:
                         g_surface = np.array(guided[0])
                         g_normal = np.array(guided[1])
                         g_signed = float(np.dot(verts[i] - g_surface, g_normal))
-                        # O ponto mais próximo ainda tem a última palavra quando
-                        # acusa penetração de verdade: a guia pode estar olhando
-                        # para o outro lado enquanto um osso fino já furou o pano
-                        # por aqui.
+                        # The closest point still gets the last word when it
+                        # reports real penetration: the guide may be looking
+                        # the other way while a thin bone has already pierced
+                        # the cloth here.
                         if signed >= min(0.0, g_signed):
                             surface, normal, signed = g_surface, g_normal, g_signed
 
         if require_face and (signed < want or tighten > 0.0):
-            # O raio só vale a pena para quem vai mesmo ser movido; para quem
-            # já está confortável e sem `tighten` a função sai abaixo de
-            # qualquer jeito. Mesma guarda do raio guiado, pelo mesmo motivo.
+            # The ray is only worth it for a vertex that will really be
+            # moved; one that is already comfortable and with no `tighten`
+            # leaves the function below anyway. Same guard as the guided ray,
+            # for the same reason.
             if not face_backed(bvh, verts[i], surface, normal, signed, max_distance):
                 continue
 
         if signed < want:
-            # Dentro do corpo, ou perto demais: empurra para a folga mínima.
+            # Inside the body, or too close: push out to minimum clearance.
             desired = want
         elif tighten > 0.0:
-            # Confortável, mas o usuário pediu para apertar.
+            # Comfortable, but the user asked to tighten.
             desired = signed * (1.0 - tighten) + want * tighten
         else:
-            continue  # já está bem: não encosta
+            continue  # already fine: do not touch it
 
-        # Só a componente normal. `verts[i] + normal * (desired - signed)` é o
-        # mesmo que `surface + tangencial + normal * desired`.
+        # The normal component only. `verts[i] + normal * (desired - signed)`
+        # is the same as `surface + tangential + normal * desired`.
         targets[i] = verts[i] + normal * (desired - signed)
         valid[i] = 1.0
 
@@ -272,21 +277,24 @@ def project_conform(
     region_bvh=None,
     region_mask: np.ndarray | None = None,
 ):
-    """Modo colado à pele: traz **todo** vértice para a mesma folga.
+    """Skin tight mode: brings **every** vertex to the same clearance.
 
-    Só serve para peças justas (segunda pele, meias, luvas). Num casaco isto
-    fecha a frente aberta e colapsa as mangas — por isso não é o padrão.
+    Only good for close fitting pieces (second skin, socks, gloves). On a
+    coat it closes the open front and collapses the sleeves, which is why it
+    is not the default.
 
-    Posição alvo de cada vértice da roupa sobre o corpo.
+    Target position of each garment vertex on the body.
 
-    Retorna `(targets, valid)`:
-      * `targets` (N,3) — posição desejada, já afastada pela folga do vértice
-      * `valid`   (N,)  — 1.0 onde há um acerto confiável, 0.0 onde não há
+    Returns `(targets, valid)`:
+      * `targets` (N,3): desired position, already offset by the vertex's
+        own clearance
+      * `valid`   (N,) : 1.0 where there is a reliable hit, 0.0 where not
 
-    A ordem de busca importa: o raio **para dentro** tem prioridade porque
-    responde "que parte do corpo está sob este vértice". O ponto mais próximo
-    só entra como último recurso — perto da axila, por exemplo, ele agarraria
-    o tronco em vez do braço, e a manga desabaria sobre o peito.
+    The search order matters: the **inward** ray has priority because it
+    answers "what part of the body is under this vertex". Nearest point only
+    comes in as a last resort: near the armpit, for example, it would grab
+    the torso instead of the arm, and the sleeve would collapse onto the
+    chest.
     """
     n = len(verts)
     targets = verts.copy()
@@ -305,25 +313,25 @@ def project_conform(
         point = None
         normal = None
 
-        # 0 — região pareada: o alvo tem de estar na mesma parte do corpo.
+        # 0: paired region, the target has to be on the same part of the body.
         if region_bvh is not None and region_mask is not None and region_mask[i] > 0.5:
             near = region_bvh.find_nearest(origin, max_distance)
             if near[0] is not None:
                 point, normal = near[0], near[1]
 
-        # 1 — raio para dentro: o corpo logo abaixo deste vértice.
+        # 1: inward ray, the body just below this vertex.
         if point is None and has_normal:
             hit = bvh.ray_cast(origin, -nvec, max_distance)
             if hit[0] is not None and _agrees(nvec, hit[1], normal_tolerance):
                 point, normal = hit[0], hit[1]
 
-            # 2 — raio para fora: o vértice ficou dentro do corpo.
+            # 2: outward ray, the vertex ended up inside the body.
             if point is None:
                 hit = bvh.ray_cast(origin, nvec, max_distance)
                 if hit[0] is not None and _agrees(nvec, hit[1], normal_tolerance):
                     point, normal = hit[0], hit[1]
 
-        # 3 — rede de segurança.
+        # 3: safety net.
         if point is None:
             near = bvh.find_nearest(origin, max_distance)
             if near[0] is not None and (
@@ -332,7 +340,7 @@ def project_conform(
                 point, normal = near[0], near[1]
 
         if point is None:
-            continue  # longe demais ou sem acerto confiável: `InvalidateHits`
+            continue  # too far, or no reliable hit: `InvalidateHits`
 
         targets[i] = np.array(point) + np.array(normal) * off[i]
         valid[i] = 1.0
@@ -341,7 +349,7 @@ def project_conform(
 
 
 def _agrees(garment_normal, body_normal, tolerance: float) -> bool:
-    """Rejeita acertos em faces viradas ao contrário."""
+    """Rejects hits on faces turned the other way."""
     if tolerance <= -1.0:
         return True
     return garment_normal.dot(body_normal) >= tolerance
@@ -354,10 +362,10 @@ def blend_towards(
     weight: np.ndarray,
     step: float,
 ) -> np.ndarray:
-    """Move os vértices parcialmente em direção ao alvo.
+    """Moves the vertices part of the way towards the target.
 
-    Avançar por passos (em vez de saltar de uma vez) deixa a relaxação
-    acompanhar e evita que a malha se dobre sobre si mesma.
+    Advancing in steps (instead of jumping all at once) lets the relaxation
+    keep up and keeps the mesh from folding over on itself.
     """
     amount = (valid * weight * step)[:, None]
     return current + (targets - current) * amount

@@ -1,1 +1,1 @@
-"""Núcleo numérico do ajuste, independente da interface do Blender."""
+"""The numeric core of the fit, independent of Blender's interface."""

@@ -1,16 +1,16 @@
-"""Marcadores de busto — dizer onde é a taça sem pintar nada.
+"""Bust markers: say where the cup is without painting anything.
 
-Pintar um grupo de vértices funciona, mas é trabalhoso e dá errado fácil: o
-pincel pega o avesso da peça, a máscara vaza para a barriga, e corrigir é mais
-pintura. Um *Empty* no bico do peito diz a mesma coisa em dois cliques, e o
-espelho dá o outro lado de graça.
+Painting a vertex group works, but it is laborious and easy to get wrong: the
+brush catches the back of the piece, the mask leaks onto the belly, and
+correcting it is more painting. An *Empty* at the tip of the chest says the
+same thing in two clicks, and the mirror gives the other side for free.
 
-**O marcador não é só uma máscara.** O pareamento de região (veja
-`project.py`) troca o alvo da consulta, e só isso: um vértice de taça 10 cm
-acima do peito mede "estou confortável" contra o seio e fica exatamente onde
-está. É por isso que uma blusinha com a taça alta demais continua alta depois
-de ajustar. O marcador resolve outra coisa — ele **move** a área marcada até o
-peito, e só então o ajuste normal roda por cima e assenta.
+**The marker is not only a mask.** Region pairing (see `project.py`) swaps the
+query target, and nothing else: a cup vertex 10 cm above the chest measures
+"I am comfortable" against the breast and stays exactly where it is. That is
+why a top whose cup sits too high stays high after a fit. The marker solves a
+different problem: it **moves** the marked area down to the chest, and only
+then does the ordinary fit run over it and settle.
 """
 
 from __future__ import annotations
@@ -19,11 +19,12 @@ import numpy as np
 
 
 def smooth_falloff(dist: np.ndarray, radius: float) -> np.ndarray:
-    """Peso 1 no centro, 0 na borda, sem degrau no meio.
+    """Weight 1 at the centre, 0 at the edge, with no step in between.
 
-    O `smoothstep` (`3t² − 2t³`) tem derivada zero nas duas pontas, então a
-    área puxada encosta no resto da peça sem deixar um vinco na borda do raio.
-    Uma queda linear deixa marca visível; foi o primeiro desenho e não serviu.
+    `smoothstep` (`3t² − 2t³`) has zero derivative at both ends, so the
+    pulled area meets the rest of the piece without leaving a crease at the
+    edge of the radius. A linear falloff leaves a visible mark; that was the
+    first design and it was no good.
     """
     if radius <= 0.0:
         return np.zeros_like(dist)
@@ -32,11 +33,11 @@ def smooth_falloff(dist: np.ndarray, radius: float) -> np.ndarray:
 
 
 def region_weights(verts: np.ndarray, centers: np.ndarray, radius: float) -> np.ndarray:
-    """Peso (N,) de cada vértice da roupa em relação aos marcadores.
+    """Weight (N,) of each garment vertex with respect to the markers.
 
-    Vale o **maior** peso entre os marcadores, não a soma: onde as duas taças
-    se encontram, no meio do peito, somar passaria de 1 e o tecido ali seria
-    puxado com força dobrada.
+    The **largest** weight among the markers counts, not the sum: where the
+    two cups meet, in the middle of the chest, summing would go past 1 and the
+    fabric there would be pulled twice as hard.
     """
     n = len(verts)
     out = np.zeros(n, dtype=np.float64)
@@ -50,10 +51,11 @@ def region_weights(verts: np.ndarray, centers: np.ndarray, radius: float) -> np.
 
 
 def mirror_x(point: np.ndarray, plane_x: float) -> np.ndarray:
-    """Reflete um ponto no plano `x = plane_x`.
+    """Reflect a point in the plane `x = plane_x`.
 
-    O espelho é no plano do **corpo**, não no x=0 do mundo: um personagem fora
-    da origem teria o marcador espelhado para o outro lado da cena.
+    The mirror is in the **body's** plane, not the world's x=0: a character
+    away from the origin would have its marker mirrored to the other side of
+    the scene.
     """
     out = np.array(point, dtype=np.float64).copy()
     out[0] = 2.0 * plane_x - out[0]
@@ -67,14 +69,16 @@ def bust_apex(
     side_sign: float,
     up: int = 2,
 ) -> int | None:
-    """Índice do vértice de **bico do peito**, de um lado do corpo.
+    """Index of the **tip of the chest** vertex, on one side of the body.
 
-    Entre os vértices marcados como busto daquele lado, o bico é o que mais se
-    afasta do eixo vertical do personagem. Não é a média da região: a média cai
-    para dentro da mama e o alvo ficaria enterrado na pele.
+    Among the vertices marked as bust on that side, the tip is the one that
+    sits furthest from the character's vertical axis. It is not the average of
+    the region: the average falls inside the breast and the target would end
+    up buried in the skin.
 
-    `axis_xy` é o eixo vertical do corpo no plano horizontal — na prática, o
-    centro da malha. `side_sign` é +1 ou −1 em x, relativo a esse eixo.
+    `axis_xy` is the body's vertical axis in the horizontal plane, which in
+    practice is the centre of the mesh. `side_sign` is +1 or −1 in x, relative
+    to that axis.
     """
     sel = np.asarray(body_mask, dtype=bool)
     if not sel.any():
@@ -100,17 +104,19 @@ def bust_delta(
     clearance: float,
     up: int = 2,
 ) -> tuple[np.ndarray, int] | None:
-    """Para onde este marcador tem de ir: `(deslocamento, índice_do_bico)`.
+    """Where this marker has to go: `(displacement, tip_index)`.
 
-    O alvo é o bico do peito afastado pela **folga de ajuste** — alguns
-    milímetros — e não pela folga que o marcador tem hoje. Preservar a folga
-    atual é o instinto certo em quase todo o resto do addon, e aqui é
-    justamente o erro: a taça de uma blusinha alta demais está a 15 cm do
-    corpo porque naquela altura **não há peito nenhum**, só ar. Medir essa
-    distância e repeti-la joga a taça 18 cm para baixo em vez de 16.
+    The target is the tip of the chest pushed out by the **fit clearance**, a
+    few millimetres, and not by the clearance the marker has today. Preserving
+    the current clearance is the right instinct in nearly all the rest of the
+    addon, and here it is exactly the bug: the cup of a top that sits too high
+    is 15 cm from the body because at that height **there is no chest at
+    all**, only air. Measuring that distance and repeating it throws the cup
+    18 cm down instead of 16.
 
-    A forma da taça já carrega o volume do peito; o que falta é ela estar no
-    lugar. Então o bico da taça vai para o bico do peito, rente.
+    The shape of the cup already carries the volume of the breast; what is
+    missing is for it to be in the right place. So the tip of the cup goes to
+    the tip of the chest, flush.
     """
     side = np.sign(float(marker[0]) - float(axis_xy[0])) or 1.0
     apex_i = bust_apex(body_pos, body_mask, axis_xy, side, up=up)
@@ -127,14 +133,15 @@ def pull(
     deltas: np.ndarray,
     radius: float,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Move a área de cada marcador pelo deslocamento daquele marcador.
+    """Move each marker's area by that marker's displacement.
 
-    Devolve `(novas_posições, peso_total)`. O peso serve depois como máscara
-    de região para o ajuste, então um único cálculo de distância atende aos
-    dois usos.
+    Returns `(new_positions, total_weight)`. The weight serves afterwards as
+    the region mask for the fit, so a single distance computation covers both
+    uses.
 
-    Onde dois marcadores se sobrepõem vale a **média** dos deslocamentos, não
-    a soma: somar moveria o tecido do meio do peito pelo dobro da distância.
+    Where two markers overlap the **average** of the displacements counts, not
+    the sum: summing would move the fabric in the middle of the chest by twice
+    the distance.
     """
     n = len(verts)
     out = verts.copy()
@@ -153,7 +160,8 @@ def pull(
         acc += w[:, None] * d
         total += w
 
-    # Divisor nunca abaixo de 1: assim um marcador sozinho aplica `w × delta`
-    # (a queda suave que o usuário pediu) e dois sobrepostos aplicam a média.
+    # The divisor never drops below 1: that way a single marker applies
+    # `w × delta` (the smooth falloff the user asked for) and two
+    # overlapping ones apply the average.
     out = verts + acc / np.maximum(total, 1.0)[:, None]
     return out, np.clip(total, 0.0, 1.0)

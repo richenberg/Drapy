@@ -1,7 +1,7 @@
-"""Extração de malha para numpy, topologia e construção de BVH.
+"""Mesh extraction into numpy, topology and BVH construction.
 
-Tudo trabalha em **espaço de mundo**, para que corpo e roupa possam ter
-transformações de objeto diferentes sem ambiguidade.
+Everything works in **world space**, so that body and garment can have
+different object transforms with no ambiguity.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import numpy as np
 from mathutils.bvhtree import BVHTree
 
 
-# --------------------------------------------------------------------- matriz
+# --------------------------------------------------------------------- matrix
 
 
 def matrix_to_np(m) -> np.ndarray:
@@ -19,20 +19,21 @@ def matrix_to_np(m) -> np.ndarray:
 
 
 def transform_points(points: np.ndarray, m: np.ndarray) -> np.ndarray:
-    """Aplica uma matriz 4x4 a (N,3) pontos."""
+    """Applies a 4x4 matrix to (N,3) points."""
     return points @ m[:3, :3].T + m[:3, 3]
 
 
 def transform_directions(dirs: np.ndarray, m: np.ndarray) -> np.ndarray:
-    """Aplica só a parte rotacional (para normais use a inversa transposta)."""
+    """Applies only the rotation part (for normals use the inverse
+    transpose)."""
     return dirs @ m[:3, :3].T
 
 
-# ---------------------------------------------------------------- leitura bpy
+# ---------------------------------------------------------------- bpy reading
 
 
 def read_vertices(mesh) -> np.ndarray:
-    """Coordenadas locais (N,3) float64."""
+    """Local coordinates (N,3) float64."""
     n = len(mesh.vertices)
     co = np.empty(n * 3, dtype=np.float32)
     mesh.vertices.foreach_get("co", co)
@@ -40,7 +41,7 @@ def read_vertices(mesh) -> np.ndarray:
 
 
 def read_triangles(mesh) -> np.ndarray:
-    """Triângulos (T,3) int32, triangulando a malha se necessário."""
+    """Triangles (T,3) int32, triangulating the mesh if needed."""
     mesh.calc_loop_triangles()
     t = len(mesh.loop_triangles)
     if t == 0:
@@ -51,7 +52,7 @@ def read_triangles(mesh) -> np.ndarray:
 
 
 def read_edges(mesh) -> np.ndarray:
-    """Arestas (E,2) int32."""
+    """Edges (E,2) int32."""
     e = len(mesh.edges)
     if e == 0:
         return np.zeros((0, 2), dtype=np.int32)
@@ -60,14 +61,14 @@ def read_edges(mesh) -> np.ndarray:
     return idx.reshape(e, 2)
 
 
-# ----------------------------------------------------------------- geometria
+# ------------------------------------------------------------------ geometry
 
 
 def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
-    """Normais por vértice ponderadas por área, calculadas em numpy.
+    """Area weighted vertex normals, computed in numpy.
 
-    Calcular aqui (em vez de usar `mesh.vertex_normals`) mantém o resultado
-    idêntico seja qual for o estado da malha no Blender.
+    Computing them here (instead of using `mesh.vertex_normals`) keeps the
+    result identical whatever state the Blender mesh is in.
     """
     n = len(verts)
     normals = np.zeros((n, 3), dtype=np.float64)
@@ -75,8 +76,8 @@ def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
         return normals
 
     a, b, c = verts[tris[:, 0]], verts[tris[:, 1]], verts[tris[:, 2]]
-    # O produto vetorial já tem magnitude proporcional à área (2x), o que dá
-    # a ponderação por área de graça.
+    # The cross product already has a magnitude proportional to the area
+    # (2x), which gives the area weighting for free.
     face_n = np.cross(b - a, c - a)
 
     for k in range(3):
@@ -86,19 +87,20 @@ def vertex_normals(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
 
 
 def normalize(v: np.ndarray, eps: float = 1e-12) -> np.ndarray:
-    """Normaliza linhas de (N,3), deixando vetores nulos como zero."""
+    """Normalises rows of (N,3), leaving null vectors as zero."""
     length = np.linalg.norm(v, axis=1, keepdims=True)
     return np.divide(v, np.maximum(length, eps), out=np.zeros_like(v), where=length > eps)
 
 
 def build_bvh(verts_world: np.ndarray, tris: np.ndarray) -> BVHTree:
-    """BVH em espaço de mundo a partir de arrays numpy.
+    """World space BVH from numpy arrays.
 
-    `tolist()` em vez de um laço com `tuple()`: o laço constrói um escalar
-    numpy por coordenada, e isso domina o custo. Em 24 mil vértices, 92 ms
-    contra 19 ms, com a árvore saindo idêntica (500 consultas conferidas,
-    mesmo ponto e mesmo triângulo). A diferença aparece em cada iteração do
-    `probes.py`, que reconstrói a árvore da roupa, e também no pincel.
+    `tolist()` instead of a loop with `tuple()`: the loop builds one numpy
+    scalar per coordinate, and that dominates the cost. On 24 thousand
+    vertices, 92 ms against 19 ms, with the tree coming out identical (500
+    queries checked, same point and same triangle). The difference shows up
+    in every iteration of `probes.py`, which rebuilds the garment tree, and
+    in the brush too.
     """
     return BVHTree.FromPolygons(
         verts_world.tolist(), tris.tolist(), all_triangles=True
@@ -106,15 +108,16 @@ def build_bvh(verts_world: np.ndarray, tris: np.ndarray) -> BVHTree:
 
 
 def build_region_bvh(verts_world: np.ndarray, tris: np.ndarray, vert_mask: np.ndarray):
-    """BVH só dos triângulos de uma região do corpo.
+    """BVH of the triangles of one body region only.
 
-    Devolve `(bvh, tri_indices)`, onde `tri_indices` leva o índice devolvido
-    pelo sub-BVH de volta ao índice na malha cheia — sem isso os pesos seriam
-    lidos do triângulo errado. `(None, None)` quando a região está vazia.
+    Returns `(bvh, tri_indices)`, where `tri_indices` takes the index the
+    sub BVH returns back to the index in the full mesh. Without it the
+    weights would be read from the wrong triangle. `(None, None)` when the
+    region is empty.
 
-    Um triângulo entra se **todos** os três vértices estão na região: na
-    borda, incluir os que só encostam deixaria a sub-malha vazar para o
-    tronco, que é justamente o que se quer evitar.
+    A triangle enters if **all** three vertices are in the region: at the
+    border, including the ones that merely touch would let the sub mesh leak
+    into the torso, which is exactly what we want to avoid.
     """
     if len(tris) == 0 or not vert_mask.any():
         return None, None
@@ -126,11 +129,11 @@ def build_region_bvh(verts_world: np.ndarray, tris: np.ndarray, vert_mask: np.nd
     return build_bvh(verts_world, tris[keep]), keep
 
 
-# ----------------------------------------------------------------- topologia
+# ------------------------------------------------------------------ topology
 
 
 class Topology:
-    """Vizinhança por arestas, em formato CSR, para suavização e relaxação."""
+    """Edge neighbourhood, in CSR form, for smoothing and relaxation."""
 
     def __init__(self, n_verts: int, edges: np.ndarray):
         self.n_verts = n_verts
@@ -142,7 +145,7 @@ class Topology:
             self.valence = np.zeros(n_verts, dtype=np.float64)
             return
 
-        # Cada aresta contribui nos dois sentidos.
+        # Each edge contributes in both directions.
         src = np.concatenate([edges[:, 0], edges[:, 1]])
         dst = np.concatenate([edges[:, 1], edges[:, 0]])
 
@@ -156,23 +159,23 @@ class Topology:
         self.valence = counts.astype(np.float64)
 
     def neighbor_sum(self, values: np.ndarray) -> np.ndarray:
-        """Soma os valores dos vizinhos de cada vértice.
+        """Sums the values of each vertex's neighbours.
 
-        `values` pode ser (N,) ou (N,3).
+        `values` may be (N,) or (N,3).
         """
         if len(self.neighbors) == 0:
             return np.zeros_like(values)
 
         gathered = values[self.neighbors]
         out = np.zeros_like(values)
-        # `src` reconstruído a partir dos offsets via repeat é mais rápido que
-        # um laço em Python.
+        # `src` rebuilt from the offsets with repeat is faster than a
+        # Python loop.
         src = np.repeat(np.arange(self.n_verts), np.diff(self.offsets))
         np.add.at(out, src, gathered)
         return out
 
     def neighbor_average(self, values: np.ndarray) -> np.ndarray:
-        """Média dos vizinhos; vértices isolados mantêm o próprio valor."""
+        """Neighbour average; isolated vertices keep their own value."""
         total = self.neighbor_sum(values)
         val = self.valence
         if values.ndim == 2:
@@ -186,8 +189,8 @@ class Topology:
 
     def smooth(self, values: np.ndarray, iterations: int, factor: float,
                mask: np.ndarray | None = None) -> np.ndarray:
-        """Suavização laplaciana. `mask` (N,) em 0..1 limita quanto cada
-        vértice pode ser suavizado."""
+        """Laplacian smoothing. `mask` (N,) in 0..1 limits how much each
+        vertex may be smoothed."""
         out = values.copy()
         if iterations <= 0 or factor <= 0.0:
             return out
@@ -202,8 +205,8 @@ class Topology:
         return out
 
     def dilate(self, weights: np.ndarray, steps: int) -> np.ndarray:
-        """Espalha pesos pela superfície (máximo entre vizinhos), com queda
-        linear. Reproduz o `RigiditySpreadDistance` do METATAILOR."""
+        """Spreads weights over the surface (maximum among neighbours), with
+        a linear falloff. Reproduces METATAILOR's `RigiditySpreadDistance`."""
         if steps <= 0 or len(self.neighbors) == 0:
             return weights.copy()
 
@@ -214,6 +217,6 @@ class Topology:
             src = np.repeat(np.arange(self.n_verts), np.diff(self.offsets))
             spread = np.zeros_like(out)
             np.maximum.at(spread, src, gathered)
-            # Cada passo chega um pouco mais fraco.
+            # Each step arrives a little weaker.
             out = np.maximum(out, spread - falloff * (s + 1))
         return np.clip(out, 0.0, 1.0)

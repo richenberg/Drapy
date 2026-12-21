@@ -1,14 +1,14 @@
-"""Etapa 2 — rigidez.
+"""Stage 2, rigidity.
 
-No METATAILOR (`ResolveRigidityGroupsAndVerticesJob`, `rigidityConglomerate`)
-os vértices rígidos não são apenas "congelados": eles formam **conglomerados**
-conectados que se movem como um corpo rígido. É isso que permite a uma fivela
-ou placa de armadura acompanhar o corpo *sem deformar*.
+In METATAILOR (`ResolveRigidityGroupsAndVerticesJob`, `rigidityConglomerate`)
+the rigid vertices are not merely "frozen": they form connected **clusters**
+that move as a rigid body. That is what lets a buckle or a plate of armour
+follow the body *without deforming*.
 
-Congelar os vértices faria a peça rígida ficar para trás; deixá-los livres a
-derreteria. A resposta certa é um ajuste rígido (rotação + translação, sem
-escala) por conglomerado — o problema clássico de Procrustes ortogonal,
-resolvido por SVD (algoritmo de Kabsch).
+Freezing the vertices would leave the rigid piece behind; leaving them free
+would melt it. The right answer is a rigid fit (rotation + translation, no
+scale) per cluster, the classic orthogonal Procrustes problem, solved by SVD
+(the Kabsch algorithm).
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from .meshdata import Topology
 
 
 def find_groups(rigidity: np.ndarray, topo: Topology, threshold: float) -> list[np.ndarray]:
-    """Componentes conectados entre os vértices rígidos.
+    """Connected components among the rigid vertices.
 
-    Busca em largura sobre a vizinhança CSR; cada componente é um
-    conglomerado que se moverá como uma peça só.
+    Breadth first search over the CSR neighbourhood; each component is a
+    cluster that will move as a single piece.
     """
     rigid = rigidity > threshold
     n = topo.n_verts
@@ -52,11 +52,12 @@ def find_groups(rigidity: np.ndarray, topo: Topology, threshold: float) -> list[
 
 
 def kabsch(src: np.ndarray, dst: np.ndarray, weights: np.ndarray | None = None):
-    """Melhor transformação **rígida** que leva `src` até `dst`.
+    """Best **rigid** transform taking `src` to `dst`.
 
-    Retorna `(R, t)` com `dst ≈ src @ R.T + t`. Sem escala, e com correção de
-    reflexão: sem ela, uma configuração degenerada (pontos quase colineares ou
-    coplanares) poderia produzir um espelhamento, virando a peça do avesso.
+    Returns `(R, t)` with `dst ≈ src @ R.T + t`. No scale, and with a
+    reflection correction: without it a degenerate configuration (points
+    nearly collinear or coplanar) could produce a mirroring, turning the piece
+    inside out.
     """
     if weights is None:
         w = np.ones(len(src))
@@ -91,10 +92,10 @@ def apply_rigidity(
     groups: list[np.ndarray],
     rigidity: np.ndarray,
 ) -> np.ndarray:
-    """Mistura o resultado por vértice com o movimento rígido do conglomerado.
+    """Blends the per vertex result with the cluster's rigid motion.
 
-    `rest` é a forma original da roupa (a que define o formato a preservar) e
-    `proposed` é o que a projeção sugeriu.
+    `rest` is the garment's original shape (the one that defines the form to
+    preserve) and `proposed` is what the projection suggested.
     """
     if not groups:
         return proposed
@@ -109,9 +110,9 @@ def apply_rigidity(
         r, t = kabsch(src, dst, w)
         rigid_pos = src @ r.T + t
 
-        # Onde a rigidez é 1 usa-se o movimento rígido puro; onde é menor,
-        # mistura-se de volta com a proposta livre. Isso dá a transição suave
-        # na borda do grupo (o `RigidityHardEdgeFactor`).
+        # Where rigidity is 1 the pure rigid motion is used; where it is less,
+        # it is blended back with the free proposal. That gives the smooth
+        # transition at the edge of the group (the `RigidityHardEdgeFactor`).
         blend = np.clip(w, 0.0, 1.0)[:, None]
         out[comp] = rigid_pos * blend + dst * (1.0 - blend)
 

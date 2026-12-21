@@ -1,13 +1,13 @@
-"""Etapa 3 — relaxação de tecido.
+"""Stage 3: cloth relaxation.
 
-Equivale ao `RunClothRelaxation` / `stretchStiffness` / `_bendingStiffness`.
-Depois da projeção, a malha fica com triângulos esticados e amassados; aqui
-ela é redistribuída preservando o comprimento original das arestas (rigidez
-de estiramento) e a curvatura local (rigidez de dobra).
+Equivalent to `RunClothRelaxation` / `stretchStiffness` / `_bendingStiffness`.
+After the projection the mesh is left with triangles stretched and bunched
+up; here it is redistributed preserving the original edge length (stretch
+stiffness) and the local curvature (bend stiffness).
 
-Usa projeção de restrições estilo *Position Based Dynamics*, em forma de
-Jacobi (todas as correções são acumuladas e aplicadas de uma vez), que é
-vetorizável em numpy — diferente de Gauss-Seidel, que exigiria laço em Python.
+Uses *Position Based Dynamics* style constraint projection, in Jacobi form
+(all the corrections are accumulated and applied at once), which vectorises in
+numpy, unlike Gauss-Seidel, which would need a Python loop.
 """
 
 from __future__ import annotations
@@ -17,41 +17,42 @@ import numpy as np
 from .meshdata import Topology
 
 
-#: Quantas bisseções o limite de dobra tenta antes de desistir. Cada uma puxa
-#: os vértices da face invertida à metade do caminho de volta, então 4 passes
-#: deixam a correção em 1/16 dela — na prática, desfeita. Mais que isso é
-#: gastar normal de face para mover 6% de coisa nenhuma.
+#: How many bisections the fold limit tries before giving up. Each one pulls
+#: the flipped face's vertices half of the way back, so 4 passes leave the
+#: correction at 1/16 of itself, undone in practice. More than that is
+#: spending face normals to move 6% of nothing.
 _FOLD_PASSES = 4
 
 
 def _face_normals(pos: np.ndarray, tris: np.ndarray) -> np.ndarray:
-    """Normais de face **não** normalizadas. O sinal é o que interessa aqui, e
-    evitar a raiz quadrada é de graça: o produto escalar entre duas normais
-    não normalizadas tem o mesmo sinal que entre as normalizadas."""
+    """Face normals, **not** normalised. The sign is what matters here, and
+    skipping the square root is free: the dot product between two
+    unnormalised normals has the same sign as between the normalised ones."""
     return np.cross(pos[tris[:, 1]] - pos[tris[:, 0]],
                     pos[tris[:, 2]] - pos[tris[:, 0]])
 
 
 def unflip(prev: np.ndarray, new: np.ndarray, tris: np.ndarray) -> np.ndarray:
-    """Desfaz, por bisseção, a parte do passo que inverteu algum triângulo.
+    """Undoes, by bisection, the part of the step that flipped a triangle.
 
-    Dividir as correções de Jacobi pela valência mantém o solver estável no
-    conjunto (veja o aviso acima), mas não impede o caso **local** em que a
-    soma das correções que chegam a um vértice o leva para o outro lado do seu
-    próprio triângulo. A face vira do avesso, a normal inverte, e a restrição
-    de dobra passa a defender a forma errada a partir dali.
+    Dividing the Jacobi corrections by valence keeps the solver stable
+    overall (see the warning above), but it does not stop the **local** case
+    where the sum of the corrections arriving at a vertex carries it to the
+    other side of its own triangle. The face turns inside out, the normal
+    flips, and the bend constraint starts defending the wrong shape from
+    there on.
 
-    Medido no fixture do busto, 6 ciclos: 310 faces invertem durante os passos
-    e 43 terminam invertidas em relação ao repouso; com 20 iterações de
-    relaxação são 1910 e a menor área vai a 1,7e-07.
+    Measured on the bust fixture, 6 cycles: 310 faces flip during the steps
+    and 43 end up flipped with respect to rest; with 20 relaxation iterations
+    it is 1910 and the smallest area goes down to 1.7e-07.
 
-    A ideia de limitar a dobra por passo vem do
-    `fit_cloth.py::fold_constraints` do cvELD ShellFitBrush (Land-Y,
-    GPL-3.0-or-later). A forma aqui é deliberadamente mais simples: em vez de
-    restrição de diedro entre faces vizinhas — que precisa da tabela de pares
-    de faces e de um ângulo de folga — o passo é **verificado** depois do fato
-    e desfeito onde inverteu. Ataca o sintoma, não precisa de tabela nenhuma, e
-    só toca nos vértices culpados.
+    The idea of limiting the fold per step comes from
+    `fit_cloth.py::fold_constraints` of cvELD ShellFitBrush (Land-Y,
+    GPL-3.0-or-later). The form here is deliberately simpler: instead of a
+    dihedral constraint between neighbouring faces, which needs the table of
+    face pairs and a slack angle, the step is **checked** after the fact and
+    undone where it flipped. It attacks the symptom, needs no table at all,
+    and touches only the guilty vertices.
     """
     if tris is None or len(tris) == 0:
         return new
@@ -86,44 +87,46 @@ def relax(
     tris: np.ndarray | None = None,
     limit_fold: bool = False,
 ) -> np.ndarray:
-    """Relaxa a malha mantendo sua forma original como referência.
+    """Relaxes the mesh keeping its original shape as the reference.
 
-    `pinned` (N,) em 0..1 indica o quanto cada vértice resiste a ser movido:
-    1.0 é imóvel. Os vértices rígidos entram aqui, para a relaxação não
-    desfazer o que a etapa de rigidez montou.
+    `pinned` (N,) in 0..1 says how much each vertex resists being moved: 1.0
+    is immovable. The rigid vertices come in here, so the relaxation does not
+    undo what the rigidity stage built.
 
-    `stretch_min`/`stretch_max` são a **banda admissível** do comprimento de
-    cada aresta, em múltiplos do repouso, e `stretch_inner` a mola fraca que
-    age dentro dela. A ideia vem do `fit_cloth.py::edge_project` do cvELD
-    ShellFitBrush (Land-Y, GPL-3.0-or-later) — só a ideia; a formulação de
-    Jacobi com `inv_count` abaixo é a daqui.
+    `stretch_min`/`stretch_max` are the **admissible band** for the length of
+    each edge, in multiples of rest, and `stretch_inner` the weak spring that
+    acts inside it. The idea comes from `fit_cloth.py::edge_project` of cvELD
+    ShellFitBrush (Land-Y, GPL-3.0-or-later), the idea only; the Jacobi
+    formulation with `inv_count` below is local.
 
-    Por que: puxar toda aresta para o comprimento exato de repouso, toda
-    iteração, faz a mola brigar com a projeção justamente onde o tecido
-    PRECISA esticar para subir num relevo. Dentro da banda o comprimento é
-    livre; fora dela a correção é cheia, e é isso que dá um **teto duro** de
-    estiramento que a mola fraca sozinha nunca deu.
+    Why: pulling every edge back to its exact rest length, every iteration,
+    makes the spring fight the projection exactly where the cloth NEEDS to
+    stretch to climb over a relief. Inside the band the length is free;
+    outside it the correction is full, and that is what gives a **hard
+    ceiling** on stretch that the weak spring on its own never gave.
 
-    Com `stretch_min = stretch_max = 1.0` e `stretch_inner = 0.0` o alvo é o
-    repouso exato e esta função reproduz a versão anterior — é assim que o
-    `test_band.py` mede a configuração "mola dura" contra a banda.
+    With `stretch_min = stretch_max = 1.0` and `stretch_inner = 0.0` the
+    target is exact rest and this function reproduces the earlier version:
+    that is how `test_band.py` measures the "stiff spring" configuration
+    against the band.
 
-    `limit_fold` (precisa de `tris`) impede que um passo inverta triângulo —
-    veja `unflip`. Desligado por padrão **nesta função** para não mudar o
-    comportamento de quem a chama sem saber; o `pipeline` liga.
+    `limit_fold` (needs `tris`) keeps a step from flipping a triangle, see
+    `unflip`. Off by default **in this function** so as not to change the
+    behaviour of a caller that does not know about it; the `pipeline` turns
+    it on.
     """
     pos = positions.copy()
     if iterations <= 0 or len(edges) == 0:
         return pos
 
-    # Mobilidade: o inverso da "massa" em PBD.
+    # Mobility: the inverse of "mass" in PBD.
     if pinned is None:
         mobility = np.ones(len(pos))
     else:
         mobility = np.clip(1.0 - pinned, 0.0, 1.0)
 
     rest_len = np.linalg.norm(rest[edges[:, 1]] - rest[edges[:, 0]], axis=1)
-    # Arestas degeneradas não impõem restrição.
+    # Degenerate edges impose no constraint.
     live = rest_len > 1e-9
     e0, e1 = edges[live, 0], edges[live, 1]
     rest_len = rest_len[live]
@@ -133,13 +136,14 @@ def relax(
     wsum = w0 + w1
     movable = wsum > 1e-9
 
-    # Curvatura local da forma original, para a restrição de dobra.
+    # Local curvature of the original shape, for the bend constraint.
     rest_lap = rest - topo.neighbor_average(rest)
 
-    # Quantas restrições tocam cada vértice. Numa relaxação de Jacobi as
-    # correções de todas as arestas chegam ao mesmo tempo; somá-las sem
-    # dividir faz um vértice de valência 6 receber 6x a correção necessária,
-    # e o solver diverge. Dividir pela contagem é o que o torna estável.
+    # How many constraints touch each vertex. In a Jacobi relaxation the
+    # corrections from every edge arrive at the same time; summing them
+    # without dividing makes a valence 6 vertex get 6x the correction it
+    # needs, and the solver diverges. Dividing by the count is what makes it
+    # stable.
     constraint_count = np.zeros(len(pos))
     np.add.at(constraint_count, e0, 1.0)
     np.add.at(constraint_count, e1, 1.0)
@@ -148,9 +152,10 @@ def relax(
     share0 = (w0 / np.where(wsum > 1e-9, wsum, 1.0))[:, None]
     share1 = (w1 / np.where(wsum > 1e-9, wsum, 1.0))[:, None]
 
-    # Banda admissível, já em metros por aresta. `np.clip` com mínimo acima do
-    # máximo devolve o máximo sem avisar, então a ordem é garantida aqui — uma
-    # banda invertida viraria um alvo mudo e difícil de rastrear.
+    # Admissible band, already in metres per edge. `np.clip` with a minimum
+    # above the maximum returns the maximum without warning, so the order is
+    # guaranteed here: an inverted band would become a silent target, hard to
+    # track down.
     lo = float(min(stretch_min, stretch_max))
     hi = float(max(stretch_min, stretch_max))
     band_lo = rest_len * lo
@@ -161,13 +166,15 @@ def relax(
     fold_guard = limit_fold and tris is not None and len(tris) > 0
 
     for _ in range(iterations):
-        # A foto de antes do passo. Só é tirada quando há guarda de dobra: é
-        # uma cópia de (N,3) por iteração, e não se paga o que não se usa.
+        # The snapshot from before the step. Only taken when the fold guard
+        # is on: it is one (N,3) copy per iteration, and you do not pay for
+        # what you do not use.
         before = pos.copy() if fold_guard else None
 
-        # ---- restrição de estiramento (comprimento das arestas) ----
-        # A banda vale mesmo com a mola zerada: o teto de estiramento é dela,
-        # não da mola. Só a banda degenerada depende de `stretch_stiffness`.
+        # ---- stretch constraint (edge length) ----
+        # The band holds even with the spring at zero: the stretch ceiling is
+        # the band's, not the spring's. Only the degenerate band depends on
+        # `stretch_stiffness`.
         if stretch_stiffness > 0.0 or not degenerate:
             delta = pos[e1] - pos[e0]
             length = np.linalg.norm(delta, axis=1)
@@ -176,10 +183,10 @@ def relax(
             direction = np.zeros_like(delta)
             direction[ok] = delta[ok] / length[ok, None]
 
-            # Alvo: o comprimento de hoje, se ele cabe na banda; a borda da
-            # banda, se passou; e, nos dois casos, um empurrãozinho de volta
-            # para o repouso. Sem a banda (lo = hi = 1) isto é exatamente
-            # `rest_len`, e nada muda.
+            # Target: today's length, if it fits in the band; the edge of the
+            # band, if it went past; and, in both cases, a small nudge back
+            # towards rest. Without the band (lo = hi = 1) this is exactly
+            # `rest_len`, and nothing changes.
             if degenerate:
                 target = rest_len
                 stiff = stretch_stiffness
@@ -187,13 +194,14 @@ def relax(
                 target = np.clip(length, band_lo, band_hi)
                 if inner > 0.0:
                     target = target + (rest_len - target) * inner
-                # Autoridade por aresta: quem saiu da banda volta com força
-                # TOTAL; quem está dentro sente só a mola fraca do usuário.
-                # Medido: com a força do usuário (0,5) também no excesso, a
-                # banda não limita nada — o 99º percentil do estiramento subiu
-                # de 1,88x para 2,34x em vez de cair, porque dividir ainda pela
-                # valência deixa a correção em ~8% do erro por iteração. É
-                # essa distinção que transforma a banda num teto.
+                # Authority per edge: an edge that left the band comes back at
+                # FULL strength; one inside it feels only the user's weak
+                # spring. Measured: with the user's strength (0.5) on the
+                # excess as well, the band limits nothing, and the 99th
+                # percentile of stretch went up from 1.88x to 2.34x instead of
+                # down, because dividing by valence on top of that leaves the
+                # correction at ~8% of the error per iteration. That
+                # distinction is what turns the band into a ceiling.
                 outside = (length < band_lo) | (length > band_hi)
                 stiff = np.where(outside, 1.0, stretch_stiffness)[:, None]
 
@@ -205,21 +213,22 @@ def relax(
             np.add.at(corr, e0[apply], (error * share0)[apply])
             np.add.at(corr, e1[apply], (-error * share1)[apply])
 
-            # A força já entrou em `error`, por aresta. Aqui sobra a divisão
-            # pela valência, que é o que mantém o Jacobi estável.
+            # The strength already went into `error`, per edge. What is left
+            # here is the division by valence, which is what keeps the Jacobi
+            # stable.
             pos += corr * inv_count[:, None]
 
-        # ---- restrição de dobra (preserva a curvatura original) ----
+        # ---- bend constraint (preserves the original curvature) ----
         if bend_stiffness > 0.0:
             lap = pos - topo.neighbor_average(pos)
             corr = (rest_lap - lap) * bend_stiffness
             pos += corr * mobility[:, None]
 
-        # ---- limite de dobra: o passo não pode virar triângulo do avesso ----
-        # Depois das duas restrições, não entre elas: o que importa é o passo
-        # inteiro. A dobra pode muito bem consertar o que o estiramento torceu,
-        # e desfazer no meio do caminho seria cobrar por um defeito que não
-        # chegou a existir.
+        # ---- fold limit: a step may not turn a triangle inside out ----
+        # After both constraints, not between them: what matters is the whole
+        # step. The bend may well fix what the stretch twisted, and undoing it
+        # half way through would be charging for a defect that never came to
+        # exist.
         if fold_guard:
             pos = unflip(before, pos, tris)
 

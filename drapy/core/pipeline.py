@@ -1,10 +1,10 @@
-"""Orquestração das etapas de ajuste.
+"""Orchestration of the fit stages.
 
-As etapas são alternadas em vez de executadas uma só vez em sequência: a
-projeção puxa a roupa para o corpo, a relaxação redistribui a malha, e a
-despenetração corrige o que entrou. Repetir o ciclo em passos curtos converge
-bem melhor do que saltar direto para o alvo — exatamente por isso o solver
-original também é iterativo.
+The stages alternate instead of running once in sequence: the projection
+pulls the garment onto the body, the relaxation redistributes the mesh, and
+the depenetration corrects what got inside. Repeating the cycle in short
+steps converges much better than jumping straight to the target, which is
+exactly why the original solver is iterative too.
 """
 
 from __future__ import annotations
@@ -19,71 +19,72 @@ from .meshdata import Topology, normalize, vertex_normals
 
 @dataclass
 class FitSettings:
-    """Parâmetros do ajuste, espelhando os controles do METATAILOR."""
+    """Fit parameters, mirroring the METATAILOR controls."""
 
-    # Projeção (shrinkwrap)
-    offset: float = 0.004           # ShrinkwrapHeight: folga mínima
-    region_offset: float = 0.006    # folga extra na região pareada (o busto)
-    preserve_looseness: bool = True  # mantém a folga original de cada vértice
-    tighten: float = 0.0            # 0 = mantém a folga, 1 = aperta tudo
-    max_distance: float = 0.25      # acima disso o acerto é descartado
-    normal_tolerance: float = 0.0   # cosseno mínimo entre normais
-    step: float = 0.6               # fração do caminho por iteração
-    guided_rays: bool = True        # casa pela normal da roupa, não pelo vizinho
-    require_face: bool = True       # exige face real na direção da correção
+    # Projection (shrinkwrap)
+    offset: float = 0.004           # ShrinkwrapHeight: minimum clearance
+    region_offset: float = 0.006    # extra clearance in the paired bust region
+    preserve_looseness: bool = True  # keeps each vertex's original clearance
+    tighten: float = 0.0            # 0 = keeps the clearance, 1 = tightens all
+    max_distance: float = 0.25      # above this the hit is discarded
+    normal_tolerance: float = 0.0   # minimum cosine between normals
+    step: float = 0.6               # fraction of the way per iteration
+    guided_rays: bool = True        # match along the normal, not the neighbour
+    require_face: bool = True       # requires a real face along the correction
 
-    # Iterações externas
+    # Outer iterations
     iterations: int = 6
 
-    # Rigidez
+    # Rigidity
     rigidity_threshold: float = 0.05
     rigidity_spread: int = 0
 
-    # Relaxação
+    # Relaxation
     relax_iterations: int = 4
     stretch_stiffness: float = 0.5
     bend_stiffness: float = 0.15
-    # Banda admissível do comprimento das arestas, em múltiplos do repouso.
-    # Dentro dela o comprimento é livre a menos da mola fraca `stretch_inner`;
-    # fora dela a correção volta com força total. Veja `relax.relax`.
+    # Admissible band for edge length, in multiples of rest. Inside it the
+    # length is free apart from the weak spring `stretch_inner`; outside it
+    # the correction comes back at full strength. See `relax.relax`.
     #
-    # A banda é ASSIMÉTRICA, e isso é medido, não estético:
+    # The band is ASYMMETRIC, and that is measured, not aesthetic:
     #
-    # - O TETO é 1,6 e não o 1,35 da referência. No fixture do busto 1,35 não
-    #   cobre mama nenhuma a mais que a mola dura de ontem (836 contra 835
-    #   descobertos); 1,6 leva a 702 — quase todo o ganho de soltar a mola de
-    #   vez (678), com o 99º percentil do estiramento em 1,74x contra 2,60x.
-    #   Acima de 1,6 a cobertura não melhorou mais e a distorção cresce.
-    # - O PISO é 0,95, quase fechado. Soltar o piso não compra cobertura
-    #   (0,65 dá 694 contra 702) e deixa triângulo colapsar: no fixture do
-    #   `test_fit.py` uma aresta encolheu a 0,10 do original com piso 0,65,
-    #   contra 0,34 com 0,95 e 0,32 no addon de ontem. Quem esticar
-    #   precisa de liberdade; quem encolher, não.
+    # - The CEILING is 1.6 and not the reference's 1.35. In the bust fixture
+    #   1.35 covers no more breast than yesterday's stiff spring (836
+    #   against 835 uncovered); 1.6 gets to 702, nearly all the gain of
+    #   loosening the spring outright (678), with the 99th percentile of
+    #   stretch at 1.74x against 2.60x. Above 1.6 coverage stopped improving
+    #   and distortion grows.
+    # - The FLOOR is 0.95, nearly shut. Loosening the floor buys no coverage
+    #   (0.65 gives 694 against 702) and lets a triangle collapse: in the
+    #   `test_fit.py` fixture an edge shrank to 0.10 of the original with the
+    #   floor at 0.65, against 0.34 with 0.95 and 0.32 in yesterday's addon.
+    #   What stretches needs freedom; what shrinks does not.
     #
-    # Veja o `test_band.py`.
+    # See `test_band.py`.
     stretch_min: float = 0.95
     stretch_max: float = 1.6
     stretch_inner: float = 0.08
-    # Impede que um passo de relaxação vire triângulo do avesso. Veja
-    # `relax.unflip` e o `test_dobra.py`.
+    # Keeps a relaxation step from turning a triangle inside out. See
+    # `relax.unflip` and `test_dobra.py`.
     limit_fold: bool = True
 
-    # Despenetração
+    # Depenetration
     depenetrate: bool = True
     depen_margin: float = 0.002
     depen_strength: float = 1.0
     depen_lower_fade: float = 0.0
     depen_upper_fade: float = 0.0
-    # Sondas dentro das faces. Fecham o ponto cego do teste por vértice: um
-    # osso mais fino que a face passa entre dois vértices sem que nenhum dos
-    # dois acuse nada. Veja `probes.py`.
+    # Probes inside the faces. They close the blind spot of the per vertex
+    # test: a bone thinner than the face passes between two vertices with
+    # neither of them reporting a thing. See `probes.py`.
     probe_faces: bool = True
     probe_levels: int = 3
 
 
 @dataclass
 class FitReport:
-    """Resumo do que aconteceu, para mostrar ao usuário."""
+    """Summary of what happened, to show the user."""
 
     iterations: int = 0
     projected: int = 0
@@ -111,13 +112,14 @@ def fit(
     region_bvh=None,
     progress=None,
 ) -> tuple[np.ndarray, FitReport]:
-    """Executa o pipeline completo e devolve as novas posições em mundo.
+    """Runs the full pipeline and returns the new world positions.
 
-    `region_mask` + `region_bvh` pareiam uma parte da roupa com a parte
-    correspondente do corpo. Serve ao busto, que é onde a correspondência por
-    ponto mais próximo erra feio: o vizinho mais perto de um vértice sobre o
-    seio é a costela logo abaixo, e o vértice assenta ali, deixando a mama do
-    lado de fora. Com o par explícito, o alvo é o próprio seio.
+    `region_mask` + `region_bvh` pair a part of the garment with the
+    matching part of the body. It serves the bust, which is where nearest
+    point correspondence goes badly wrong: the nearest neighbour of a vertex
+    on the breast is the rib just below it, and the vertex settles there,
+    leaving the breast outside the fabric. With the pair made explicit, the
+    target is the breast itself.
     """
     report = FitReport()
     n = len(garment_pos)
@@ -130,7 +132,7 @@ def fit(
 
     topo = Topology(n, garment_edges)
 
-    # --- pesos de controle ---
+    # --- control weights ---
     if rigidity_weights is None:
         rigid = np.zeros(n)
     else:
@@ -144,7 +146,7 @@ def fit(
     else:
         shrink = np.clip(shrink_weights, 0.0, 1.0)
 
-    # --- região pareada: folga por vértice ---
+    # --- paired region: clearance per vertex ---
     if region_mask is None:
         region = None
         min_offset = settings.offset
@@ -156,11 +158,11 @@ def fit(
         margins = settings.depen_margin + extra
         report.region_verts = int((region > 0.5).sum())
 
-    # --- folga original, só para relatório ---
+    # --- original clearance, for the report only ---
     standoff = project.measure_standoff(rest, bvh, settings.max_distance)
     report.mean_standoff = float(np.nanmean(standoff)) if np.any(~np.isnan(standoff)) else 0.0
 
-    # --- conglomerados rígidos (calculados uma vez; a topologia não muda) ---
+    # --- rigid clusters (computed once; the topology does not change) ---
     groups = rigidity.find_groups(rigid, topo, settings.rigidity_threshold)
     report.rigid_groups = len(groups)
     report.rigid_verts = int(sum(len(g) for g in groups))
@@ -175,11 +177,12 @@ def fit(
         if progress is not None:
             progress(it / max(settings.iterations, 1))
 
-        # 1 — projeção
+        # 1. projection
         if settings.preserve_looseness:
-            # Conservador: mexe só em quem viola a folga mínima.
-            # As normais são recalculadas a cada iteração: a peça se move, e
-            # com ela a direção em que o corpo que ela veste está.
+            # Conservative: touches only what violates the minimum
+            # clearance. The normals are recomputed every iteration: the
+            # piece moves, and with it the direction the body it dresses
+            # lies in.
             guides = (
                 vertex_normals(pos, garment_tris) if settings.guided_rays else None
             )
@@ -194,7 +197,7 @@ def fit(
                 require_face=settings.require_face,
             )
         else:
-            # Colado à pele: traz todo mundo para a mesma folga.
+            # Skin tight: brings everyone to the same clearance.
             normals = vertex_normals(pos, garment_tris)
             targets, valid = project.project_conform(
                 pos, normals, bvh,
@@ -205,17 +208,18 @@ def fit(
                 region_mask=region,
             )
         report.projected = int(valid.sum())
-        # No modo conservador quase todo vértice fica parado de propósito:
-        # contá-los como "sem par" encheria a tela de avisos falsos.
+        # In conservative mode nearly every vertex stays put on purpose:
+        # counting them as "unmatched" would fill the screen with false
+        # warnings.
         report.unmatched = 0 if settings.preserve_looseness else n - report.projected
 
         proposed = project.blend_towards(pos, targets, valid, shrink, settings.step)
 
-        # 2 — rigidez: conglomerados se movem como corpo rígido
+        # 2. rigidity: clusters move as a rigid body
         if groups:
             proposed = rigidity.apply_rigidity(rest, proposed, groups, rigid)
 
-        # 3 — relaxação, com os vértices rígidos ancorados
+        # 3. relaxation, with the rigid vertices anchored
         proposed = relax.relax(
             proposed, rest, garment_edges, topo,
             iterations=settings.relax_iterations,
@@ -229,7 +233,7 @@ def fit(
             limit_fold=settings.limit_fold,
         )
 
-        # 4 — despenetração
+        # 4. depenetration
         if settings.depenetrate:
             proposed, fixed = depen.depenetrate(
                 proposed, bvh,
@@ -240,7 +244,7 @@ def fit(
             )
             report.depenetrated = fixed
 
-            # 5 — sondas dentro das faces, para o que passou entre vértices
+            # 5. probes inside the faces, for what went between vertices
             if settings.probe_faces:
                 proposed, faces, spent = probes.probe_faces(
                     proposed, garment_tris, bvh,
@@ -254,7 +258,7 @@ def fit(
                 report.probes_spent = spent
 
             if settings.depen_lower_fade > 0.0 or settings.depen_upper_fade > 0.0:
-                # Mistura de volta onde a atenuação pede menos correção.
+                # Blends back where the attenuation asks for less correction.
                 a = attenuation[:, None]
                 proposed = proposed * a + pos * (1.0 - a)
 

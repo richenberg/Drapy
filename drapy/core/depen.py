@@ -1,13 +1,13 @@
-"""Etapa 4 — despenetração ("Auto Pull Out").
+"""Stage 4, depenetration ("Auto Pull Out").
 
-Equivale a `ClothDepenetrator` / `SolvePenetration` / `DepenetrateDistance`.
-Depois da projeção e da relaxação sempre sobram vértices que ficaram *dentro*
-do corpo — tipicamente em axilas, virilha e vincos, onde a superfície é
-côncava e o raio atravessa para o outro lado.
+Equivalent to `ClothDepenetrator` / `SolvePenetration` / `DepenetrateDistance`.
+After the projection and the relaxation there are always vertices left
+*inside* the body, typically in armpits, the crotch and creases, where the
+surface is concave and the ray goes through to the other side.
 
-O teste de "está dentro" usa o sinal da projeção sobre a normal do corpo no
-ponto mais próximo: se o vértice está do lado oposto ao que a normal aponta,
-ele está por dentro.
+The "is inside" test uses the sign of the projection onto the body's normal at
+the nearest point: if the vertex is on the opposite side to the one the normal
+points at, it is inside.
 """
 
 from __future__ import annotations
@@ -26,18 +26,19 @@ def depenetrate(
     strength: float = 1.0,
     require_face: bool = True,
 ) -> tuple[np.ndarray, int]:
-    """Empurra para fora os vértices que entraram no corpo.
+    """Pushes out the vertices that got inside the body.
 
-    `margin` pode ser um número ou um array por vértice: uma região pareada —
-    o busto — pede mais folga que o resto da peça, e de nada adiantaria a
-    projeção dar essa folga se aqui ela fosse desfeita de volta à margem base.
+    `margin` may be a number or a per vertex array: a paired region, the bust,
+    asks for more clearance than the rest of the piece, and the projection
+    granting that clearance would be no use if here it were undone back to the
+    base margin.
 
-    `require_face` exige face de verdade na direção da correção — veja
-    `project.face_backed`. Aqui ela importa ainda mais que na projeção: esta
-    etapa roda por último e é a que de fato teleporta o vértice quando o ponto
-    mais próximo caiu numa borda aberta.
+    `require_face` demands a real face in the direction of the correction, see
+    `project.face_backed`. It matters even more here than in the projection:
+    this stage runs last and it is the one that really teleports the vertex
+    when the nearest point landed on an open border.
 
-    Retorna `(posições, quantos_foram_corrigidos)`.
+    Returns `(positions, how_many_were_corrected)`.
     """
     out = positions.copy()
     fixed = 0
@@ -55,7 +56,7 @@ def depenetrate(
         surface = np.array(loc)
         normal = np.array(nrm)
 
-        # Distância com sinal ao longo da normal da superfície.
+        # Signed distance along the surface normal.
         signed = float(np.dot(out[i] - surface, normal))
 
         if signed < mg[i]:
@@ -76,12 +77,12 @@ def height_attenuation(
     lower_fade: float = 0.0,
     upper_fade: float = 0.0,
 ) -> np.ndarray:
-    """Atenuação por altura, em 0..1.
+    """Height attenuation, in 0..1.
 
-    O METATAILOR atenua a despenetração perto de tornozelos e acima das pernas
-    (`PullOutAttenuationAtAnkles`, `...AboveLegs`) para não deformar punhos e
-    barras. Aqui isso é generalizado: as faixas das extremidades do eixo
-    recebem menos correção.
+    METATAILOR fades the depenetration out near the ankles and above the legs
+    (`PullOutAttenuationAtAnkles`, `...AboveLegs`) so as not to deform cuffs
+    and hems. Here that is generalised: the bands at the ends of the axis get
+    less correction.
     """
     n = len(positions)
     att = np.ones(n)

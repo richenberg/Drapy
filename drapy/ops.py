@@ -1,4 +1,4 @@
-"""Operadores: a ponte entre o Blender e o núcleo numérico."""
+"""Operators: the bridge between Blender and the numeric core."""
 
 from __future__ import annotations
 
@@ -25,11 +25,11 @@ from .props import (
 )
 
 
-# --------------------------------------------------------------- utilidades
+# ---------------------------------------------------------------- utilities
 
 
 def find_armature(obj):
-    """Esqueleto que deforma este objeto — por modificador ou por parentesco."""
+    """The skeleton that deforms this object, by modifier or by parenting."""
     if obj is None:
         return None
     for m in obj.modifiers:
@@ -41,7 +41,7 @@ def find_armature(obj):
 
 
 def is_posed(armature) -> bool:
-    """O esqueleto está numa pose diferente da de descanso?"""
+    """Is the skeleton in a pose other than the rest pose?"""
     if armature is None or armature.data.pose_position == "REST":
         return False
     identity = Matrix.Identity(4)
@@ -50,13 +50,13 @@ def is_posed(armature) -> bool:
 
 @contextmanager
 def rest_pose(context, armature, enabled: bool):
-    """Põe o esqueleto em descanso durante o trabalho e devolve a pose no fim.
+    """Puts the skeleton at rest during the work and gives the pose back after.
 
-    Uma roupa modelada em T-pose não encosta num corpo em A-pose: a manga
-    fica a dezenas de centímetros do braço, e o ponto mais próximo passa a
-    ser o **tronco**. Ajustar e transferir pesos na pose de descanso resolve
-    isso de raiz — depois o próprio modificador Armature leva a roupa para a
-    pose atual.
+    A garment modelled in T-pose does not touch a body in A-pose: the sleeve
+    sits tens of centimetres from the arm, and the nearest point becomes the
+    **torso**. Fitting and transferring weights in the rest pose settles that
+    at the root; the Armature modifier itself then takes the garment to the
+    current pose.
     """
     if armature is None or not enabled or armature.data.pose_position == "REST":
         yield False
@@ -73,7 +73,7 @@ def rest_pose(context, armature, enabled: bool):
 
 
 def bone_matrices(armature):
-    """`(nomes, pose, descanso)` — as matrizes dos ossos no espaço do esqueleto."""
+    """`(names, pose, rest)`, the bone matrices in the skeleton's space."""
     names = [pb.name for pb in armature.pose.bones]
     pose = np.stack([meshdata.matrix_to_np(pb.matrix) for pb in armature.pose.bones])
     rest = np.stack(
@@ -83,7 +83,7 @@ def bone_matrices(armature):
 
 
 def garment_weight_matrix(garment, mesh, names) -> np.ndarray:
-    """Pesos da roupa como matriz (N, n_ossos), na ordem de `names`."""
+    """The garment's weights as an (N, n_bones) matrix, in `names` order."""
     col = {}
     for vg in garment.vertex_groups:
         if vg.name in names:
@@ -101,7 +101,7 @@ def garment_weight_matrix(garment, mesh, names) -> np.ndarray:
 
 
 def pose_snapshot(armature) -> str:
-    """Serializa a pose atual, para poder devolvê-la exatamente como estava."""
+    """Serialises the current pose, to give it back exactly as it was."""
     import json
 
     return json.dumps(
@@ -111,7 +111,7 @@ def pose_snapshot(armature) -> str:
 
 
 def pose_restore(armature, blob: str) -> int:
-    """Devolve a pose guardada por `pose_snapshot`. Retorna quantos ossos mexeu."""
+    """Restores the pose from `pose_snapshot`. Returns how many bones moved."""
     import json
 
     try:
@@ -132,14 +132,14 @@ def pose_restore(armature, blob: str) -> int:
 
 
 def lateral_axis(body) -> int:
-    """Qual eixo horizontal é o da largura do corpo: 0 (X) ou 1 (Y)."""
+    """Which horizontal axis carries the body's width: 0 (X) or 1 (Y)."""
     pts = np.array([list(body.matrix_world @ Vector(c)) for c in body.bound_box])
     size = pts.max(axis=0) - pts.min(axis=0)
     return 0 if size[0] >= size[1] else 1
 
 
-# Pistas de nome. São desempate, não regra: um rig pode vir em qualquer
-# idioma, ou sem nome nenhum que ajude.
+# Name hints. They are a tiebreak, not a rule: a rig can come in any
+# language, or with no name at all that helps.
 _ARM_WORDS = ("arm", "braco", "braço", "shoulder", "ombro", "humerus",
               "upperarm", "clavicle", "clavicula", "clavícula")
 _NOT_ARM_WORDS = ("leg", "perna", "thigh", "coxa", "femur", "fêmur", "shin",
@@ -149,11 +149,12 @@ _NOT_ARM_WORDS = ("leg", "perna", "thigh", "coxa", "femur", "fêmur", "shin",
 
 
 def is_control_rig(armature) -> bool:
-    """Rig de controle (Auto-Rig Pro, Rigify): a maioria dos ossos não deforma.
+    """A control rig (Auto-Rig Pro, Rigify): most of its bones do not deform.
 
-    Num rig desses não existe osso certo para posar automaticamente: os que
-    deformam são dirigidos por constraints vindas dos controladores, e girá-los
-    direto não faz nada. Quem posa é o controlador, à mão.
+    In a rig like that there is no right bone to pose automatically: the ones
+    that deform are driven by constraints coming from the controllers, and
+    rotating them directly does nothing. The controller is what poses it, by
+    hand.
     """
     bones = armature.data.bones
     if len(bones) < 40:
@@ -163,10 +164,11 @@ def is_control_rig(armature) -> bool:
 
 
 def _poseable(pb, body_groups) -> bool:
-    """Girar este osso realmente move a malha?
+    """Does rotating this bone really move the mesh?
 
-    Exige deformar o corpo e **não** ter constraint: um osso com constraint é
-    dirigido por outro, e o que se escrever na pose dele é sobrescrito.
+    It has to deform the body and **not** have a constraint: a bone with a
+    constraint is driven by another one, and whatever is written into its pose
+    is overwritten.
     """
     return (
         pb.bone.use_deform
@@ -176,27 +178,28 @@ def _poseable(pb, body_groups) -> bool:
 
 
 def detect_arm_bones(armature, body):
-    """Acha os ossos de braço: o mais comprido de cada lado, apontando de lado.
+    """Finds the arm bones: the longest on each side, pointing sideways.
 
-    Duas armadilhas reais, as duas vistas no rig de uma usuária:
+    Two real traps, both of them seen in a user's rig:
 
-    * A **coxa** ganhava o desempate. Numa personagem estilizada o quadril
-      fica a 65% da altura, acima do corte de ombro, as pernas abrem o
-      bastante para parecerem laterais, e a coxa é mais comprida que o braço.
-      Daí nomes de perna serem descartados de saída.
-    * Num rig de controle sobravam ossos de **IK** (`forearm_ik`), que não
-      deformam nada. Daí só entrarem ossos que deformam o corpo e não têm
-      constraint.
+    * The **thigh** was winning the tiebreak. On a stylised character the hip
+      sits at 65% of the height, above the shoulder cut, the legs spread far
+      enough to look lateral, and the thigh is longer than the arm. Hence leg
+      names being discarded up front.
+    * In a control rig what was left over were **IK** bones (`forearm_ik`),
+      which deform nothing. Hence only bones that deform the body and have no
+      constraint getting in.
 
-    Devolve `([], eixo)` quando não há candidato legítimo — é melhor recusar
-    do que girar um osso qualquer.
+    Returns `([], axis)` when there is no legitimate candidate: refusing is
+    better than rotating some arbitrary bone.
     """
     ax = lateral_axis(body)
 
-    # Num rig de controle não existe resposta certa e os candidatos que
-    # sobram são enganosos: no rig testado, depois de descartar IK e ossos
-    # com constraint, ainda restava `c_arm_twist_offset` — que torce o braço
-    # em vez de levantá-lo. Melhor recusar e mandar usar os controladores.
+    # In a control rig there is no right answer and the candidates left over
+    # are misleading: in the rig that was tested, after discarding IK and
+    # bones with a constraint, `c_arm_twist_offset` was still there, and that
+    # one twists the arm instead of lifting it. Better to refuse and send the
+    # user to the controllers.
     if is_control_rig(armature):
         return [], ax
 
@@ -228,15 +231,16 @@ def detect_arm_bones(armature, body):
         length = d.length
         d = d / length
 
-        if head.z < shoulder_z:                  # braço nasce na altura do ombro
+        if head.z < shoulder_z:                  # arm starts at shoulder height
             continue
         if abs(d[ax]) < 0.35 or abs(d[ax]) <= abs(d[depth]):
-            continue                             # não aponta para o lado
+            continue                             # does not point sideways
         side_off = (head[ax] - centre) / half
-        if abs(side_off) < 0.05:                 # está na linha do meio: coluna
+        if abs(side_off) < 0.05:                 # on the middle line: the spine
             continue
 
-        # Um braço se afasta do corpo: a ponta fica mais para fora que a raiz.
+        # An arm moves away from the body: the tip ends up further out
+        # than the root.
         if abs(tail[ax] - centre) <= abs(head[ax] - centre):
             continue
 
@@ -259,10 +263,10 @@ def _ancestor_posed(pb) -> bool:
 
 
 def _eval_mesh(obj, context, use_evaluated: bool):
-    """Devolve `(mesh, matrix_world, owner)`.
+    """Returns `(mesh, matrix_world, owner)`.
 
-    `owner` precisa ser liberado com `to_mesh_clear()` quando vier de uma
-    avaliação com modificadores.
+    `owner` has to be released with `to_mesh_clear()` when it comes from an
+    evaluation with modifiers.
     """
     if use_evaluated:
         depsgraph = context.evaluated_depsgraph_get()
@@ -272,7 +276,7 @@ def _eval_mesh(obj, context, use_evaluated: bool):
 
 
 def _find_group(obj, name: str):
-    """O grupo pedido, ou o grupo antigo de mesmo papel, ou None."""
+    """The group asked for, or the old group with the same role, or None."""
     vg = obj.vertex_groups.get(name)
     if vg is not None:
         return vg
@@ -281,7 +285,7 @@ def _find_group(obj, name: str):
 
 
 def _group_weights(obj, mesh, name: str) -> np.ndarray | None:
-    """Pesos de um grupo de vértices como array (N,), ou None se não existir."""
+    """A vertex group's weights as an (N,) array, or None if there is none."""
     vg = _find_group(obj, name)
     if vg is None:
         return None
@@ -298,17 +302,18 @@ def _group_weights(obj, mesh, name: str) -> np.ndarray | None:
 
 
 def body_bust_groups(body) -> list[str]:
-    """Grupos de vértice do corpo que marcam o busto.
+    """The body's vertex groups that mark the bust.
 
-    O caminho normal são os **ossos de peito** do rig, que quase todo
-    personagem já traz prontos.
+    The normal route is the rig's **breast bones**, which nearly every
+    character already comes with.
 
-    Um `Drapy_Bust` pintado no corpo ainda tem prioridade, mas o addon não
-    pede mais que ninguém pinte isso e o painel não oferece o pincel — marcar
-    o busto virou trabalho de marcador. A leitura continua aqui só para não
-    quebrar quem pintou antes, pela mesma regra dos grupos com prefixo `MT_`:
-    **lidos, nunca mais escritos.** Quem não tem osso de peito nem pintura
-    aponta o bico com um Empty, em *Marcador no corpo*.
+    A `Drapy_Bust` painted on the body still takes priority, but the addon no
+    longer asks anyone to paint that and the panel does not offer the brush:
+    marking the bust became the marker's job. The reading stays here only so
+    that whoever painted before is not broken, by the same rule as the groups
+    with the `MT_` prefix: **read, never written again.** Anyone with no
+    breast bone and no painting points at the tip with an Empty, under
+    *Marker on the body*.
     """
     painted = _find_group(body, BUST_GROUP)
     if painted is not None:
@@ -318,7 +323,7 @@ def body_bust_groups(body) -> list[str]:
 
 
 def body_bust_mask(body, mesh, threshold: float = 0.05) -> np.ndarray:
-    """Máscara booleana (n_vértices_do_corpo,) da região do busto."""
+    """Boolean mask (n_body_vertices,) of the bust region."""
     n = len(mesh.vertices)
     names = body_bust_groups(body)
     if not names:
@@ -331,17 +336,18 @@ def body_bust_mask(body, mesh, threshold: float = 0.05) -> np.ndarray:
     return out > threshold
 
 
-#: Devolvido como nota quando há marcador na roupa mas o addon não achou o
-#: peito no corpo. O operador transforma isso num aviso, não num resumo.
+#: Returned as a note when the garment has a marker but the addon did not
+#: find the breast on the body. The operator turns that into a warning, not
+#: into the summary.
 BUST_NO_BODY = "no bust on the body"
 
 
 def bust_marker_points(settings, body_pos) -> np.ndarray:
-    """Posições dos marcadores da roupa, em mundo, já com o espelho.
+    """Positions of the garment's markers, in world space, mirror included.
 
-    Devolve `(0,3)` quando não há marcador. O espelho é no eixo do **corpo**,
-    não no `x = 0` da cena: um personagem modelado fora da origem teria o
-    segundo marcador jogado para o outro lado do mundo.
+    Returns `(0,3)` when there is no marker. The mirror is on the **body's**
+    axis, not on the scene's `x = 0`: a character modelled away from the
+    origin would have the second marker thrown to the far side of the world.
     """
     first = settings.bust_marker
     if first is None:
@@ -360,7 +366,7 @@ def bust_marker_points(settings, body_pos) -> np.ndarray:
 
 
 def bust_body_points(settings, body_pos) -> np.ndarray:
-    """Marcadores opcionais no corpo, em mundo, já com o espelho."""
+    """Optional markers on the body, in world space, mirror included."""
     first = settings.bust_body_marker
     if first is None:
         return np.zeros((0, 3), dtype=np.float64)
@@ -373,7 +379,7 @@ def bust_body_points(settings, body_pos) -> np.ndarray:
 
 
 def _nearest_body_vertex(body_pos, point) -> int:
-    """Vértice do corpo mais perto de um ponto. Serve ao marcador no corpo."""
+    """The body vertex nearest a point. Serves the marker on the body."""
     return int(np.argmin(np.linalg.norm(body_pos - point, axis=1)))
 
 
@@ -381,21 +387,22 @@ def _bust_pairing(
     context, settings, body_pos, body_tris, body_normals, body_mesh,
     garment, gmesh, garment_pos,
 ):
-    """`(posições_puxadas, máscara, bvh_da_região, triângulos, nota)`.
+    """`(pulled_positions, mask, region_bvh, triangles, note)`.
 
-    Faz as duas coisas que o marcador promete, nesta ordem:
+    Does the two things the marker promises, in this order:
 
-    1. **Puxa** a área em volta do marcador até o bico do peito. É isto que
-       conserta a blusinha com a taça alta demais, e é o passo que não existia
-       antes: o pareamento de região sozinho só troca o alvo da consulta, e um
-       vértice de taça 10 cm acima do peito mede folga positiva contra o seio,
-       conclui que está confortável e **fica onde está**.
-    2. **Pareia** essa mesma área com a região do busto no corpo, para o resto
-       do ajuste mirar o seio em vez da costela.
+    1. **Pulls** the area around the marker down to the tip of the breast.
+       This is what fixes the top with the cup too high, and it is the step
+       that did not exist before: region pairing on its own only swaps the
+       target of the query, and a cup vertex 10 cm above the chest measures
+       positive clearance against the breast, concludes it is comfortable and
+       **stays where it is**.
+    2. **Pairs** that same area with the bust region on the body, so the rest
+       of the fit aims at the breast instead of the rib.
 
-    Sem marcador, devolve tudo como estava e o ajuste segue exatamente como
-    antes. O peso da queda suave vira a máscara de região, então a distância é
-    calculada uma vez só e serve aos dois usos.
+    With no marker, it gives everything back as it was and the fit goes on
+    exactly as before. The smooth falloff weight doubles as the region mask,
+    so the distance is computed once and serves both uses.
     """
     unchanged = (garment_pos, None, None, None, "")
     if not settings.use_bust:
@@ -409,8 +416,8 @@ def _bust_pairing(
     manual = bust_body_points(settings, body_pos)
 
     if len(manual) > 0:
-        # O rig não tem osso de peito: o usuário apontou o bico à mão. Uma
-        # casquinha de vértices em volta de cada ponto faz as vezes da região.
+        # The rig has no breast bone: the user pointed at the tip by hand. A
+        # little shell of vertices around each point stands in for the region.
         picked = np.zeros(len(body_pos), dtype=bool)
         for p in manual:
             picked |= np.linalg.norm(body_pos - p, axis=1) < settings.bust_radius
@@ -441,9 +448,9 @@ def _bust_pairing(
         garment_pos, np.vstack(keep), np.vstack(deltas), settings.bust_radius
     )
 
-    # A nota é montada ANTES do BVH e vale mesmo sem ele: o puxão já
-    # aconteceu, e esconder isso do resumo faria o usuário achar que o
-    # marcador foi ignorado quando a peça acabou de andar 10 cm.
+    # The note is built BEFORE the BVH and holds even without it: the pull
+    # has already happened, and hiding that from the summary would make the
+    # user think the marker was ignored when the piece has just moved 10 cm.
     worst = float(max(np.linalg.norm(d) for d in deltas))
     nota = (
         f"busto: puxão de {worst * 100:.1f} cm em "
@@ -459,16 +466,16 @@ def _bust_pairing(
 def _bust_region(
     context, settings, body_pos, body_tris, body_normals, body_mesh, garment_pos
 ):
-    """`(máscara, bvh_da_região, triângulos)` para a transferência de pesos.
+    """`(mask, region_bvh, triangles)` for the weight transfer.
 
-    Aqui a área **não** é medida em volta do marcador, e sim em volta do bico
-    do peito. O motivo: a transferência roda depois do ajuste, quando a taça
-    já desceu — mas o *Empty* não desceu junto, porque ele é um objeto do
-    usuário e o addon não mexe nos objetos dele. Procurar a taça onde o
-    marcador está encontraria o ombro.
+    Here the area is **not** measured around the marker, but around the tip
+    of the breast. The reason: the transfer runs after the fit, when the cup
+    has already come down, and the *Empty* has not come down with it, because
+    it is the user's object and the addon does not touch the user's objects.
+    Searching for the cup where the marker sits would find the shoulder.
 
-    Depois do ajuste a taça está, por construção, em cima do bico do peito.
-    Então é de lá que a busca sai.
+    After the fit the cup is, by construction, right on top of the tip of the
+    breast. So that is where the search starts.
     """
     if not settings.use_bust:
         return None, None, None
@@ -513,9 +520,9 @@ def _bust_region(
 
 
 def _body_bvh(context, settings):
-    """Constrói o BVH do corpo em espaço de mundo.
+    """Builds the body's BVH in world space.
 
-    Devolve `(bvh, body_pos, body_tris, body_normals, mesh, owner)`.
+    Returns `(bvh, body_pos, body_tris, body_normals, mesh, owner)`.
     """
     body = settings.body
     mesh, matrix, owner = _eval_mesh(body, context, settings.use_evaluated_body)
@@ -548,14 +555,14 @@ def _validate(settings) -> str | None:
         return "The garment has no vertices."
     if len(settings.body.data.vertices) == 0:
         return "The body has no vertices."
-    # Em modo de edição o bmesh segura os dados: gravar em `mesh.vertices`
-    # não teria efeito e o resultado seria descartado em silêncio.
+    # In edit mode the bmesh holds the data: writing to `mesh.vertices` would
+    # have no effect and the result would be discarded in silence.
     if settings.garment.mode != "OBJECT":
         return "Leave edit or paint mode before fitting."
     return None
 
 
-# ------------------------------------------------------- a forma original
+# ----------------------------------------------------- the original shape
 
 ORIGINAL_ATTR = "drapy_original"
 #: The vertex count at the time of the snapshot, kept beside it. The
@@ -674,7 +681,7 @@ class DR_OT_reset_garment(Operator):
         return {"FINISHED"}
 
 
-# ------------------------------------------------------------------ ajustar
+# ---------------------------------------------------------------------- fit
 
 
 class DR_OT_fit(Operator):
@@ -769,7 +776,7 @@ class DR_OT_fit(Operator):
                 finally:
                     wm.progress_end()
 
-                # De volta ao espaço local da roupa.
+                # Back into the garment's local space.
                 inv = np.linalg.inv(gm)
                 new_local = meshdata.transform_points(new_world, inv)
 
@@ -818,7 +825,7 @@ class DR_OT_fit(Operator):
         return {"FINISHED"}
 
 
-# ----------------------------------------------------------------- pesos
+# --------------------------------------------------------------- weights
 
 
 class DR_OT_transfer_weights(Operator):
@@ -852,14 +859,15 @@ class DR_OT_transfer_weights(Operator):
         start = time.perf_counter()
         armature = find_armature(body)
 
-        # A pose importa MUITO aqui: com a roupa em T-pose e o corpo em
-        # A-pose, a manga fica longe do braço e o ponto mais próximo vira o
-        # tronco — a manga herdaria pesos do peito.
+        # The pose matters A LOT here: with the garment in T-pose and the
+        # body in A-pose, the sleeve sits far from the arm and the nearest
+        # point becomes the torso, so the sleeve would inherit chest weights.
         with rest_pose(context, armature, s.use_rest_pose) as rested:
             bvh, body_pos, body_tris, body_normals, body_mesh, owner = _body_bvh(context, s)
             try:
-                # Os pesos vêm sempre da malha base: a malha avaliada pode ter
-                # topologia diferente (subdivisão, espelho) e perder os grupos.
+                # The weights always come from the base mesh: the evaluated
+                # mesh can have different topology (subdivision, mirror) and
+                # lose the groups.
                 base_mesh = body.data
                 src_mesh = body_mesh
                 if len(base_mesh.vertices) != len(body_mesh.vertices):
@@ -914,7 +922,7 @@ class DR_OT_transfer_weights(Operator):
             finally:
                 _release(owner)
 
-        # --- grava nos grupos de vértices ---
+        # --- write into the vertex groups ---
         for name in group_names:
             if name in garment.vertex_groups:
                 garment.vertex_groups.remove(garment.vertex_groups[name])
@@ -928,7 +936,7 @@ class DR_OT_transfer_weights(Operator):
                 vg.add([int(vi)], float(w[vi, col]), "REPLACE")
             assigned += len(nz)
 
-        # --- modificador Armature ---
+        # --- Armature modifier ---
         if s.add_armature:
             if armature is None:
                 self.report({"WARNING"}, "No skeleton found on the body; modifier not created.")
@@ -949,11 +957,11 @@ class DR_OT_transfer_weights(Operator):
         return {"FINISHED"}
 
 
-# ------------------------------------------------------- grupos auxiliares
+# ----------------------------------------------------------- helper groups
 
 
 def _activate(context, obj) -> None:
-    """Torna `obj` o objeto ativo e único selecionado."""
+    """Makes `obj` the active object and the only one selected."""
     if context.object is not None and context.object.mode != "OBJECT":
         try:
             bpy.ops.object.mode_set(mode="OBJECT")
@@ -1578,7 +1586,7 @@ class DR_OT_dress(Operator):
         return {"FINISHED"}
 
 
-# ------------------------------------------------------------------ pincel
+# ------------------------------------------------------------------- brush
 
 
 def _brush_settings(s) -> brush.BrushSettings:
@@ -1719,7 +1727,7 @@ class DR_OT_brush(Operator):
             and s.body is not s.garment
         )
 
-    # ------------------------------------------------------------- estado
+    # -------------------------------------------------------------- state
 
     def radius_px(self, context, center):
         """The brush radius in pixels, measured where the brush actually is."""
@@ -1770,7 +1778,7 @@ class DR_OT_brush(Operator):
             dtype=np.float64,
         )
 
-    # -------------------------------------------------------------- malha
+    # --------------------------------------------------------------- mesh
 
     def read_garment(self, context):
         g = context.scene.drapy.garment
@@ -1791,7 +1799,7 @@ class DR_OT_brush(Operator):
         self.gmesh.vertices.foreach_set("co", local.astype(np.float32).ravel())
         self.gmesh.update()
 
-    # ------------------------------------------------------------ eventos
+    # ------------------------------------------------------------- events
 
     def invoke(self, context, event):
         s = context.scene.drapy
@@ -1871,7 +1879,7 @@ class DR_OT_brush(Operator):
 
         return {"RUNNING_MODAL"}
 
-    # ------------------------------------------------------------ trabalho
+    # ---------------------------------------------------------------- work
 
     def pull(self, context):
         """One stroke: how far the mouse travelled since the last event."""
