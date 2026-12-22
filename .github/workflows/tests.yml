@@ -25,6 +25,7 @@ jobs:
           # 5.1 is what development happens on and the suite is green on it.
           - series: "5.1"
             required: true
+            fallback: blender-5.1.2-linux-x64.tar.xz
           # 4.5 LTS is the floor blender_manifest.toml promises. It is NOT
           # required, and that is measured rather than lazy: test_fold asserts
           # that the fold guard saves area by reproducing a degeneracy without
@@ -35,6 +36,7 @@ jobs:
           # passes, 27 of 28. See docs/development.md, "The suite on 4.5".
           - series: "4.5"
             required: false
+            fallback: blender-4.5.9-linux-x64.tar.xz
 
     continue-on-error: ${{ !matrix.required }}
 
@@ -50,21 +52,32 @@ jobs:
             libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 \
             libxkbcommon0 libegl1
 
-      # The patch release inside a series moves and the series does not.
-      # Resolving the latest keeps this from 404ing in a month, and the
-      # resolved name is the cache key, so a new patch is a fresh download
-      # rather than a stale hit.
+      # The patch release inside a series moves and the series does not, so
+      # the latest one is resolved rather than pinned and a new patch does not
+      # 404 the workflow. The resolved name is the cache key, so a new patch
+      # is a fresh download rather than a stale hit.
+      #
+      # download.blender.org answers 403 to a runner now and then, having
+      # served the same URL a minute earlier, which failed a build once. It
+      # retries, and then falls back to a pinned patch: somebody else's rate
+      # limit is not a reason to fail this suite. The fallback is allowed to
+      # go stale, because the retry is what normally answers.
       - name: Resolve the latest ${{ matrix.series }} build
         id: blender
         run: |
           series="${{ matrix.series }}"
-          name=$(curl -fsSL "https://download.blender.org/release/Blender${series}/" \
+          listing=$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 \
+            "https://download.blender.org/release/Blender${series}/" || true)
+          name=$(printf '%s' "$listing" \
             | grep -oE "blender-${series}\.[0-9]+-linux-x64\.tar\.xz" \
             | sort -V | tail -1)
-          if [ -z "$name" ]; then echo "no $series build found"; exit 1; fi
+          if [ -z "$name" ]; then
+            name="${{ matrix.fallback }}"
+            echo "could not list $series builds, falling back to $name"
+          fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "dir=${name%-linux-x64.tar.xz}-linux-x64" >> "$GITHUB_OUTPUT"
-          echo "resolved $name"
+          echo "using $name"
 
       - name: Cache Blender
         id: cache
@@ -118,10 +131,15 @@ jobs:
       - name: Resolve the latest 4.5 LTS build
         id: blender
         run: |
-          name=$(curl -fsSL https://download.blender.org/release/Blender4.5/ \
+          listing=$(curl -fsSL --retry 5 --retry-all-errors --retry-delay 4 \
+            https://download.blender.org/release/Blender4.5/ || true)
+          name=$(printf '%s' "$listing" \
             | grep -oE 'blender-4\.5\.[0-9]+-linux-x64\.tar\.xz' \
             | sort -V | tail -1)
-          if [ -z "$name" ]; then echo "no 4.5 build found"; exit 1; fi
+          if [ -z "$name" ]; then
+            name="blender-4.5.9-linux-x64.tar.xz"
+            echo "could not list 4.5 builds, falling back to $name"
+          fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "dir=${name%-linux-x64.tar.xz}-linux-x64" >> "$GITHUB_OUTPUT"
 

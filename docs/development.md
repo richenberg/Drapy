@@ -82,7 +82,10 @@ upload.
 `.github/workflows/tests.yml` runs the whole suite on each push and pull
 request, on **5.1 and on 4.5 LTS**, resolving the latest patch release of each
 from download.blender.org rather than pinning, so a new patch does not 404 the
-workflow. The workflow copies `drapy/` into
+workflow. It retries that listing and then falls back to a pinned patch:
+download.blender.org answered one runner with 403 having served the same URL a
+minute earlier, and somebody else's rate limit is not a reason to fail a
+suite. The workflow copies `drapy/` into
 `~/.config/blender/<series>/scripts/addons` for the three tests that run
 without `--factory-startup`, which is the Linux half of what `install.ps1`
 does. A second job builds the zip with 4.5, the oldest Blender the manifest
