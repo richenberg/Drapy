@@ -5,6 +5,40 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, the shape fixture, and what it found
+
+`tests/test_pleat.py`, the fixture the three off-by-default stages were
+missing. An accordion pleated band around a plain cylinder, 6 mm clear at its
+valleys, so **reaching the body is free**: all four configurations end at the
+same 2.00 mm, checked to 0.0001 mm before anything else is compared. Every
+other fixture in `tests/` is about reach, which is why a stage about shape had
+nowhere to win.
+
+What it found is bigger than the stages it was built to judge. Asked to
+tighten, the default solver keeps 27.3% of the pleat and **67.6% of the
+garment's area**, with the 99th percentile of edge strain at 1.053 against a
+band that does not close until 1.6. A third of the cloth left and not one edge
+came near the limit meant to hold it. **The stretch band guards edge length,
+not cloth.** Area leaves through shear, and edge length and curvature have no
+opinion about shear between them.
+
+* At equal reach, shape matching takes the pleat to 34.5%, ARAP to 39.7%, the
+  two together to 43.1% and the area to 71.7%, for 1.20x the time.
+* A denser band, 24 pleats 45 mm deep, drives **4004 crossings** through itself
+  under the same tightening. Self collision leaves 245 at one pass, 23 at
+  three; the three stages together leave none, and keep 45.8% of the pleat
+  against 29.7%.
+* With `tighten` at 0 the pleat survives untouched and the stages add nothing,
+  which is checked, because it names the control that poses the problem.
+* The negative is in the file too: untangling the dense band ends with 55.9% of
+  the area against 63.5% with nothing on. The larger figure counts cloth lying
+  through cloth, so the two are not comparable as they stand, but somebody will
+  compute it and should not have to wonder whether it was noticed.
+
+Nothing was turned on by default. One fixture is not enough for that, and the
+two obvious next ones, a sleeve that should keep its tube and a collar that
+should not flatten, are reach-free in the same way. 20 checks.
+
 ### 2026-12-21, the suite reads in English
 
 The last of the Portuguese in the project, after the interface on 18/12 and

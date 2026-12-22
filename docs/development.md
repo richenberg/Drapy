@@ -23,7 +23,7 @@ drapy/              the addon, and the only folder Blender needs
     posewarp.py     skin and unskin, bake to rest pose
     weights.py      weight transfer with uncertainty
     pipeline.py     FitSettings, fit(), FitReport
-tests/              24 headless tests, run through Blender
+tests/              25 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
@@ -476,10 +476,50 @@ Overlapping shape matching, as rigid as possible, and self collision all landed
 on 2026-12-21, and all three ship **off by default** with the trade written
 down. That is not timidity, it is what the fixtures said: each one wins on the
 problem it was built for and loses on the bust, which is the fixture the
-defaults were tuned against. The next person to touch them should bring a
-fixture whose problem is shape rather than reach, because every fixture in
-`tests/` is about reaching the body and that is why none of these three could
-be turned on.
+defaults were tuned against.
+
+### The shape fixture, done
+
+The fixture those three were missing, written 2026-12-21: `tests/test_pleat.py`,
+an accordion pleated band around a plain cylinder. Every other fixture in
+`tests/` asks whether the cloth reaches the body, and on a question about reach
+a stage about shape has nothing to win. This one starts 6 mm clear at the
+pleat's valleys, so **reach is free**, and the file checks that before it
+checks anything else: all four configurations end at the same 2.00 mm, to
+within 0.0001 mm. What is left to measure is shape alone.
+
+What it found is worth more than the stages it was built to judge. Asked to
+tighten, the default solver keeps 27.3% of the pleat's depth and **67.6% of the
+garment's surface area**, with the 99th percentile of edge strain at 1.053
+against a band that does not close until 1.6. A third of the cloth left, and
+not one edge came near the limit that is supposed to hold cloth. **The stretch
+band guards edge length, which is not the same as guarding cloth**: area leaves
+through shear, and edge length and curvature between them have no opinion about
+shear at all. That is the same shape of blind spot as the one the probes close,
+a test that is sound about what it measures and silent about what it does not.
+
+At equal reach, shape matching takes the pleat to 34.5%, ARAP to 39.7%, and
+the two together to 43.1% with the area at 71.7%, for 1.20x the time. A denser
+band, 24 pleats 45 mm deep, drives 4004 crossings through itself under the same
+tightening, which self collision takes to 245 in one pass and 23 in three, and
+the three stages together to none.
+
+Two things the file is careful about, and the next person should keep:
+
+* **The honest negative.** Untangling the dense band costs area, 55.9% against
+  63.5% with nothing on. The two are not comparable as they stand, because the
+  larger figure counts cloth lying through cloth, but it is in the file anyway.
+  Somebody will compute it and should not have to wonder whether it was
+  noticed.
+* **Preserving looseness keeps the pleat on its own**, so with `tighten` at 0
+  the stages have nothing to add. That is checked, because it names the control
+  that poses the problem. The answer to "when should I turn these on" is
+  "when you tighten a garment that has shape of its own", and that sentence is
+  worth more to a user than any of the percentages.
+
+Still open: this is one fixture, and turning a stage on by default wants more
+than one. A sleeve that should keep its tube and a collar that should not
+flatten are the two obvious next ones, and both are reach-free in the same way.
 
 ### Documentation and interface
 
