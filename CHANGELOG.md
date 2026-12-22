@@ -5,6 +5,45 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-22, the other two fixtures, and the answer they change
+
+`tests/test_sleeve.py` and `tests/test_collar.py`, the two the pleat's entry
+below asked for, on the pleat's protocol exactly: `tighten=1.0`, five
+configurations, reach checked across all of them first. The sleeve is a plain
+tube of 75 mm radius over a 35 mm arm, 40 mm of air, 1800 vertices, with no
+feature of any kind. The collar is a cone flaring from 65 to 120 mm on a 60 mm
+neck, 936 vertices, with a free edge where the flare is: a large feature, but a
+smooth one rather than a crease.
+
+**The three stages gain 0.5 points of area on the sleeve and 1.0 on the
+collar**, against half the pleat again on the pleat. The pleat is not
+representative: its gain comes from a *crease*, a feature with a sharp local
+shape that a stage preserving local shape can hold. A tube has none and a flare
+is smooth, so there is nothing to grip. **Nothing was turned on by default, and
+on this evidence nothing should be.** These stages are for a garment with
+creased or folded detail, and not otherwise.
+
+* The sleeve keeps **53.0% of its area** at a 99th percentile edge strain of
+  1.038, the collar **65.0% at 1.007**. Both lost more cloth than the pleat and
+  neither moved an edge by a measurable amount, which is the finding below
+  reproduced on a second and third shape.
+* The collar's flare **does not survive in any configuration**: 120 mm of rest
+  radius ends at 66.5 mm with nothing on and 67.8 mm at best, on a 60 mm neck.
+* The collar answers the objection that covers all three fixtures, that a coarse
+  mesh loses area because it has no freedom to do anything else. The same 936
+  vertices distributed the other way round, 36 segments around and 25 rings
+  along instead of 72 and 12, stretch to **1.420** at the 99th percentile, well
+  inside the band, and land on the same area (65.7%) and the same flare
+  (67.4 mm). The freedom is there, taking it changes nothing, because the area
+  is not leaving through the edges.
+* Nothing crosses itself in any configuration of either fixture, so none of the
+  above is an artefact of tangled cloth.
+
+Three shapes have now lost between a third and a half of a garment with every
+edge reporting healthy, and there is still no test anywhere that a fit keeps
+most of a garment's area. That is the next thing, and where a fix goes is
+`relax.py`. 15 checks on the sleeve, 20 on the collar; the suite is 27 of 27.
+
 ### 2026-12-21, the shape fixture, and what it found
 
 `tests/test_pleat.py`, the fixture the three off-by-default stages were

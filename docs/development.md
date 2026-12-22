@@ -517,9 +517,48 @@ Two things the file is careful about, and the next person should keep:
   "when you tighten a garment that has shape of its own", and that sentence is
   worth more to a user than any of the percentages.
 
-Still open: this is one fixture, and turning a stage on by default wants more
-than one. A sleeve that should keep its tube and a collar that should not
-flatten are the two obvious next ones, and both are reach-free in the same way.
+### The other two fixtures, done, and they change the answer
+
+`tests/test_sleeve.py` and `tests/test_collar.py`, written 2026-12-22, are the
+two the section above asked for, on the pleat's protocol exactly: `tighten=1.0`,
+five configurations, reach checked across all of them before anything else is
+compared.
+
+**The sleeve** is a plain tube of 75 mm radius over a 35 mm arm, 40 mm of air,
+1800 vertices, with no feature of any kind. **The collar** is a cone flaring
+from 65 to 120 mm on a 60 mm neck, 936 vertices, with a free edge where the
+flare is: a large feature, but a smooth one.
+
+The three stages gain **0.5 points of area on the sleeve and 1.0 on the
+collar**, against half the pleat again on the pleat. That is the verdict, and it
+is narrower than the pleat alone suggested: the gain comes from a *crease*, a
+feature with a sharp local shape that a stage preserving local shape can hold.
+A tube has no local feature and a flare is smooth, so there is nothing to grip
+and the stages do almost nothing. **The defaults do not change on this
+evidence.** These stages are worth turning on for a garment with creased or
+folded detail, and not otherwise.
+
+What the two did corroborate is the bigger finding, and they corroborate it
+hard. The sleeve keeps **53.0% of its area** at a 99th percentile strain of
+1.038 and the collar **65.0% at 1.007**. Both lost cloth the way the pleat did,
+neither moved an edge by a measurable amount, and the collar's flare does not
+survive in any configuration: 120 mm of rest radius ends between 66.5 and
+67.8 mm, which is the neck.
+
+The collar also answers the objection that covers all three fixtures, that the
+cloth loses area because a coarse mesh has no freedom to do anything else. The
+same 936 vertices distributed the other way round, 36 segments around and 25
+rings along instead of 72 and 12, stretch to **1.420** at the 99th percentile,
+well inside the band, and land on the same area and the same flare. The freedom
+is there and taking it changes nothing, because **the area is not leaving
+through the edges**.
+
+So the thing to chase is not the three stages. Three shapes have now lost
+between a third and a half of the garment with every edge reporting healthy, and
+there is still no test anywhere that a fit keeps most of a garment's area. Where
+a fix goes is `relax.py`: the band holds length per edge and nothing holds area,
+so an edge can rotate towards its neighbour at constant length and the triangle
+between them loses area for free.
 
 ### Documentation and interface
 

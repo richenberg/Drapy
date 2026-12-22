@@ -24,7 +24,8 @@ fi
 CLEAN="test_detect test_warp test_pose test_fit test_looseness test_coat
        test_bust test_band test_border test_fold test_armpit test_marker
        test_marker_ops test_brush test_probes test_reset test_shapematch
-       test_arap test_selfcol test_pleat test_bvhcache"
+       test_arap test_selfcol test_pleat test_sleeve test_collar
+       test_bvhcache"
 INSTALLED="test_ops test_install test_ui"
 
 ok=0; total=0; bad=""
