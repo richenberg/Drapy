@@ -351,6 +351,13 @@ def settle(
                 stretch_inner=settings.stretch_inner,
                 tris=sub_tris if len(sub_tris) else None,
                 limit_fold=settings.limit_fold,
+                # Passed through so the brush relaxes the way the fit does.
+                # These are all off, or 1, today; the point is that if one of
+                # them ever becomes a default, the brush does not quietly keep
+                # relaxing the old way under the user's cursor.
+                bend_by_valence=settings.bend_by_valence,
+                bend_mean_free=settings.bend_mean_free,
+                stretch_passes=settings.stretch_passes,
             )
 
         if settings.depenetrate:

@@ -87,6 +87,8 @@ def relax(
     tris: np.ndarray | None = None,
     limit_fold: bool = False,
     bend_by_valence: bool = False,
+    bend_mean_free: bool = False,
+    stretch_passes: int = 1,
 ) -> np.ndarray:
     """Relaxes the mesh keeping its original shape as the reference.
 
@@ -148,6 +150,66 @@ def relax(
     Dropping the bend outright keeps far more cloth than either (166.5% on the
     bust, and +13 to +30 points of area on the cylinders) and has its own
     costs, written up in `docs/development.md` and `tests/test_area.py`.
+
+    `bend_mean_free` attacks a different asymmetry in the same constraint, and
+    not its strength. The correction above reads the neighbours through
+    `neighbor_average` and then moves **only the vertex at the centre**. A
+    constraint that reads a neighbourhood and does not push back on it is free
+    to translate and to shrink a patch, which is the textbook shrinkage of
+    Laplacian smoothing, and on a garment the projection has bunched up it is a
+    pull towards the neighbour average every iteration. With this on, the equal
+    and opposite reaction is scattered over the neighbours through
+    `Topology.neighbor_average_spread`, so the pair conserves the centroid and
+    the constraint can bend the cloth without eating it.
+
+    It is a different axis from `bend_by_valence`: the strength of the bend is
+    untouched, which is why it can keep curvature that scaling the bend down
+    throws away.
+
+    **Measured 2026-12-22 and it is not the fix either**, which is worth more
+    than it sounds: the sleeve 52.9% against 53.0%, the collar 65.2% against
+    65.0%, the relief fixture 74.2% against 74.0%, and the pleat 68.1% of area
+    against 67.6% while its depth falls to 18.9% from 27.3%. On the dense pleat
+    band it also leaves self collision with more crossings to clear. Kept, off,
+    for the same reason `bend_by_valence` is kept.
+
+    What it rules out is worth stating, because it is the reason none of these
+    work: conserving the centroid does not conserve arc length. Pulling a
+    zigzag towards the average of its neighbours shortens the path whether or
+    not the reaction is paid back, so the shrinkage of this constraint is the
+    smoothing itself and not a free translation. No reweighting of a smoothing
+    term keeps the cloth. Either the term goes (`bend_stiffness=0.0`, which
+    does keep it) or the band's floor has to win against it, which is what
+    `stretch_passes` tries.
+
+    `stretch_passes` runs the stretch constraint more than once per iteration,
+    with the bend applied once at the end. It is the one remedy aimed at the
+    asymmetry as the diagnosis actually states it: the floor's correction is
+    divided by valence and the bend's is not, so the floor is worth about a
+    sixth of its error per pass against the bend's whole. Enforcing the floor
+    more often costs the bend nothing where the cloth is not compressed, which
+    is what separates it from the three remedies that failed: all of them
+    weakened the bend everywhere. 1 is the current behaviour exactly.
+
+    Measured at 6 passes, everything else at the defaults, against the
+    defaults:
+
+    * the sleeve keeps 80.2% of its area against 53.0%, the collar 81.3%
+      against 65.0%, the pleat band 79.1% against 67.6% and the relief fixture
+      78.9% against 74.0%.
+    * the pleat keeps **35.0% of its depth against 27.3%**, so it is the first
+      remedy here to buy shape as well as cloth, which is what keeping the bend
+      is for.
+    * the edges crushed under the floor fall where the area is won: the collar
+      64.9% against 89.2%, the sleeve 60.9% against 67.0%. The mechanism is the
+      diagnosis, not a story about it.
+    * the dense pleat band tangles less, 3061 crossings against 7395.
+    * the whole fit costs 1.29x on the relief fixture, 578 ms against 448, and
+      1.09x at 3 passes.
+
+    Nineteen of the suite's twenty four runnable fixtures are unaffected,
+    `test_band` and `test_selfcol` among them. The five that are not, and why
+    the default has not moved, are in `docs/development.md`.
     """
     pos = positions.copy()
     if iterations <= 0 or len(edges) == 0:
@@ -199,6 +261,8 @@ def relax(
 
     fold_guard = limit_fold and tris is not None and len(tris) > 0
 
+    passes = max(1, int(stretch_passes))
+
     for _ in range(iterations):
         # The snapshot from before the step. Only taken when the fold guard
         # is on: it is one (N,3) copy per iteration, and you do not pay for
@@ -209,48 +273,53 @@ def relax(
         # The band holds even with the spring at zero: the stretch ceiling is
         # the band's, not the spring's. Only the degenerate band depends on
         # `stretch_stiffness`.
-        if stretch_stiffness > 0.0 or not degenerate:
-            delta = pos[e1] - pos[e0]
-            length = np.linalg.norm(delta, axis=1)
-            ok = length > 1e-9
+        # Repeated `passes` times, with the bend below applied once
+        # after them. See the docstring: this is the authority the
+        # band's floor gets against the bend, and the only knob here
+        # that raises it without weakening the bend elsewhere.
+        for _ in range(passes):
+            if stretch_stiffness > 0.0 or not degenerate:
+                delta = pos[e1] - pos[e0]
+                length = np.linalg.norm(delta, axis=1)
+                ok = length > 1e-9
 
-            direction = np.zeros_like(delta)
-            direction[ok] = delta[ok] / length[ok, None]
+                direction = np.zeros_like(delta)
+                direction[ok] = delta[ok] / length[ok, None]
 
-            # Target: today's length, if it fits in the band; the edge of the
-            # band, if it went past; and, in both cases, a small nudge back
-            # towards rest. Without the band (lo = hi = 1) this is exactly
-            # `rest_len`, and nothing changes.
-            if degenerate:
-                target = rest_len
-                stiff = stretch_stiffness
-            else:
-                target = np.clip(length, band_lo, band_hi)
-                if inner > 0.0:
-                    target = target + (rest_len - target) * inner
-                # Authority per edge: an edge that left the band comes back at
-                # FULL strength; one inside it feels only the user's weak
-                # spring. Measured: with the user's strength (0.5) on the
-                # excess as well, the band limits nothing, and the 99th
-                # percentile of stretch went up from 1.88x to 2.34x instead of
-                # down, because dividing by valence on top of that leaves the
-                # correction at ~8% of the error per iteration. That
-                # distinction is what turns the band into a ceiling.
-                outside = (length < band_lo) | (length > band_hi)
-                stiff = np.where(outside, 1.0, stretch_stiffness)[:, None]
+                # Target: today's length, if it fits in the band; the edge of the
+                # band, if it went past; and, in both cases, a small nudge back
+                # towards rest. Without the band (lo = hi = 1) this is exactly
+                # `rest_len`, and nothing changes.
+                if degenerate:
+                    target = rest_len
+                    stiff = stretch_stiffness
+                else:
+                    target = np.clip(length, band_lo, band_hi)
+                    if inner > 0.0:
+                        target = target + (rest_len - target) * inner
+                    # Authority per edge: an edge that left the band comes back at
+                    # FULL strength; one inside it feels only the user's weak
+                    # spring. Measured: with the user's strength (0.5) on the
+                    # excess as well, the band limits nothing, and the 99th
+                    # percentile of stretch went up from 1.88x to 2.34x instead of
+                    # down, because dividing by valence on top of that leaves the
+                    # correction at ~8% of the error per iteration. That
+                    # distinction is what turns the band into a ceiling.
+                    outside = (length < band_lo) | (length > band_hi)
+                    stiff = np.where(outside, 1.0, stretch_stiffness)[:, None]
 
-            error = (length - target)[:, None] * direction * stiff
+                error = (length - target)[:, None] * direction * stiff
 
-            corr = np.zeros_like(pos)
-            apply = ok & movable
+                corr = np.zeros_like(pos)
+                apply = ok & movable
 
-            np.add.at(corr, e0[apply], (error * share0)[apply])
-            np.add.at(corr, e1[apply], (-error * share1)[apply])
+                np.add.at(corr, e0[apply], (error * share0)[apply])
+                np.add.at(corr, e1[apply], (-error * share1)[apply])
 
-            # The strength already went into `error`, per edge. What is left
-            # here is the division by valence, which is what keeps the Jacobi
-            # stable.
-            pos += corr * inv_count[:, None]
+                # The strength already went into `error`, per edge. What is left
+                # here is the division by valence, which is what keeps the Jacobi
+                # stable.
+                pos += corr * inv_count[:, None]
 
         # ---- bend constraint (preserves the original curvature) ----
         if bend_stiffness > 0.0:
@@ -262,7 +331,16 @@ def relax(
                 # constraints are not weighed on the same scale, and on
                 # compressed cloth the undivided one decides the result.
                 corr = corr * inv_count[:, None]
-            pos += corr * mobility[:, None]
+            move = corr * mobility[:, None]
+            if bend_mean_free:
+                # The reaction, scattered back over the neighbours that were
+                # read. Weighted by the receiving vertex's own mobility, the
+                # same way `share0`/`share1` keep the stretch constraint from
+                # pushing a pinned vertex: a rigid neighbour absorbs its share
+                # of the reaction instead of moving, which costs exactly the
+                # centroid conservation that a pinned vertex costs anyway.
+                move = move - topo.neighbor_average_spread(move) * mobility[:, None]
+            pos += move
 
         # ---- fold limit: a step may not turn a triangle inside out ----
         # After both constraints, not between them: what matters is the whole

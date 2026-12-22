@@ -247,6 +247,30 @@ class Topology:
             avg[isolated] = values[isolated]
         return avg
 
+    def neighbor_average_spread(self, values: np.ndarray) -> np.ndarray:
+        """The transpose of `neighbor_average`: each vertex collects
+        `values[u] / valence[u]` from every `u` that has it as a neighbour.
+
+        Why a transpose is worth a method. `neighbor_average` gathers, and a
+        constraint built on what it gathers moves only the vertex at the
+        centre, never the neighbours it read. That constraint can translate
+        and shrink a patch for free, because nothing pushes back. Scattering
+        the equal and opposite reaction through this function is what makes
+        the pair conserve the centroid. See `relax.relax`, `bend_mean_free`.
+        """
+        if len(self.neighbors) == 0:
+            return np.zeros_like(values)
+
+        val = self.valence
+        if values.ndim == 2:
+            val = val[:, None]
+        share = values / np.maximum(val, 1.0)
+
+        src = np.repeat(np.arange(self.n_verts), np.diff(self.offsets))
+        out = np.zeros_like(values)
+        np.add.at(out, self.neighbors, share[src])
+        return out
+
     def smooth(self, values: np.ndarray, iterations: int, factor: float,
                mask: np.ndarray | None = None) -> np.ndarray:
         """Laplacian smoothing. `mask` (N,) in 0..1 limits how much each

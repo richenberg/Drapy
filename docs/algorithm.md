@@ -273,6 +273,48 @@ And the price is stated. The p99 goes from 1.88x to 1.74x here, so it fell in
 this case, but with the floor at 0.65 it rose to 2.32x. The asymmetry is what
 pays for that.
 
+### How often the floor gets to speak (`stretch_passes`)
+
+The band's ceiling works and its floor does not, and the reason is not the
+floor's value but how often it is enforced. Both corrections are applied once
+per iteration, and only one of them is divided by valence: the stretch
+correction has to be, or the solver diverges, which leaves it worth about a
+sixth of its error per pass, while the bend correction is applied whole. On
+cloth the projection has compressed, the two pull against each other and the
+bend wins. Two thirds to nine tenths of the edges end under the 0.95 floor and
+the garment loses a third to a half of its surface area with nothing anywhere
+near the ceiling.
+
+Four ways of weakening the bend were measured and none of them kept the cloth,
+including making the bend conserve the centroid, which is in
+[development.md](development.md#giving-the-floor-more-passes-instead-of-weakening-the-bend)
+with the numbers. The reason they all fail is one line: **conserving the
+centroid does not conserve arc length.** Pulling a zigzag towards the average
+of its neighbours shortens the path whether or not the reaction is paid back.
+
+`stretch_passes` runs the stretch constraint more than once per iteration, with
+the bend applied once after them, so the floor is enforced at a rate the bend
+cannot outvote. 1 is the behaviour described above. At 6, with everything else
+at the defaults and the three optional stages still off:
+
+| fixture | area kept | at the defaults | edges under the floor |
+|---|---|---|---|
+| sleeve, a plain tube | 80.2% | 53.0% | 60.9%, against 67.0% |
+| collar, a smooth flare | 81.3% | 65.0% | 64.9%, against 89.2% |
+| pleat band | 79.1% | 67.6% | 61.4%, against 67.1% |
+| relief, a body that swells | 78.9% | 74.0% | 79.9%, against 78.1% |
+
+The pleat keeps **35.0% of its depth against 27.3%**, so this is the first
+remedy to the area loss that buys shape as well, and the dense pleat band
+tangles less rather than more: 3061 crossings against 7395. The whole fit costs
+1.29x on the relief fixture, 578 ms against 448.
+
+The default has not moved, and the reason is in
+[development.md](development.md#what-the-whole-suite-says-about-six-passes):
+nineteen of twenty four fixtures are unaffected, four of the five that are not
+are the fixtures that assert the loss, and what is missing is a person looking
+at a real garment.
+
 ### Prevent triangle flipping
 
 Dividing the Jacobi corrections by valence keeps the solver stable overall, as

@@ -80,14 +80,39 @@ validates the manifest exactly as the extensions platform does. A tagline over
 upload.
 
 `.github/workflows/tests.yml` runs the whole suite on each push and pull
-request, on the latest **Blender 4.5 LTS** build, which it resolves from
-download.blender.org rather than pinning, so a new patch release does not 404
-the workflow. Development here happens on 5.1, so CI is also the only thing
-watching the 4.5 floor that `blender_version_min` promises. The workflow copies
-`drapy/` into `~/.config/blender/4.5/scripts/addons` for the three tests that
-run without `--factory-startup`, which is the Linux half of what `install.ps1`
-does. A second job builds the zip and uploads it, so every commit has an
-installable artifact.
+request, on **5.1 and on 4.5 LTS**, resolving the latest patch release of each
+from download.blender.org rather than pinning, so a new patch does not 404 the
+workflow. The workflow copies `drapy/` into
+`~/.config/blender/<series>/scripts/addons` for the three tests that run
+without `--factory-startup`, which is the Linux half of what `install.ps1`
+does. A second job builds the zip with 4.5, the oldest Blender the manifest
+claims, and uploads it, so every commit has an installable artifact.
+
+#### The suite on 4.5
+
+**5.1 is required and 4.5 is not**, which is measured rather than lazy. On 4.5
+the suite is 27 of 28, and the one failure is `test_fold`, on the assertion
+that the fold guard saves area:
+
+| | smallest triangle area | |
+|---|---|---|
+| | with the guard | without it |
+| Blender 5.1 | 2.2e-06 | 1.7e-07 |
+| Blender 4.5 | 2.2e-06 | 1.6e-06 |
+
+The guarded run is identical to two significant figures on both. What differs
+is the run **without** the guard, which is the fixture deliberately letting
+triangles flip, and a smallest triangle area under a chaotic process is not a
+portable quantity: a difference in `BVHTree.find_nearest` at the last bits is
+enough to change which triangles collapse. So the guard measures 13x on 5.1 and
+1x on 4.5, and the other assertion in the same test, the count of triangles left
+flipped, passes on both, 20 against 24 on 4.5 and 18 against 24 on 5.1.
+
+Nothing here says the guard is worse on 4.5. It says that one assertion locks a
+number that only holds on one version, which makes it the fixture's problem and
+not the garment's. The 4.5 leg of the matrix stays, informational, so the floor
+is watched rather than assumed, and rewriting that assertion around a portable
+quantity is open work.
 
 ## Tooltips are a contract
 
@@ -232,6 +257,18 @@ These all happened. Each one cost at least an hour.
     `FitSettings()` really came back with the value. It was caught only because
     one fixture returned a figure identical to the unpatched run **to the
     decimal**, which is the shape of a silent no-op.
+
+21. **A tessellated body's surface is not the radius its vertices were built
+    at.** `tools/diag_selfcol.py`, first version, asked how much cloth the self
+    collision stage leaves inside a 400 mm ball by counting vertices with a
+    radius under 0.400. The ball has 18 rings and 24 segments, so its faces sit
+    up to 6 mm under that radius, and cloth lying correctly on a face counts as
+    6 mm deep inside the body. It reported 816 vertices inside at the defaults
+    with the stage switched off, which would have been a serious bug in the
+    depenetration if it had been true, and was the tessellation. Measure inside
+    the body the way the fixtures do, with `bvh.find_nearest` and the dot
+    product against the body's normal. Third one of these in two days: the
+    measurement is the part most likely to be wrong, not the cloth.
 
 ## Roadmap
 
@@ -711,8 +748,10 @@ objections and one real cost.
 
 * **Self collision costs extra depenetration.** `test_selfcol` locks that
   turning the stage on does not push more vertices into the body; under the
-  candidate it does, 74 against 63. That is a genuine interaction and nobody
-  has looked at why.
+  candidate it does, 74 against 63. ~~That is a genuine interaction and nobody
+  has looked at why.~~ **Looked at on 2026-12-22, and it is the test rather
+  than the garment**, which is the opposite of what this bullet claimed. See
+  *What the extra depenetration turned out to be* below.
 * **The reach-free protocol breaks on the sleeve.** The five configurations end
   4.51 mm apart instead of 0.58, so the comparison that makes those fixtures
   mean anything stops holding, and the fixtures would need rewriting around the
@@ -782,6 +821,146 @@ nothing is a liability in a solver and these two paragraphs carry everything it
 knew. `bend_by_valence` was kept in the same session for the opposite reason:
 its answer is surprising enough, worse at both ends than either extreme, that a
 reader told about it without the evidence would reasonably not believe it.
+
+### What the extra depenetration turned out to be
+
+`tools/diag_selfcol.py` rebuilds section 8 of `test_selfcol.py`, two shells 5
+and 15 mm out from a 400 mm ball, and wraps `selfcol.resolve` and
+`depen.depenetrate` to catch the positions going into and coming out of every
+call. Read only, saves nothing. What it found, in order:
+
+* **The stage only fires in the last cycle.** Cycle 1 finds 0 pairs, because
+  the layers are not tangled yet; cycle 2 finds 402 at the defaults and 458
+  under the candidate.
+* **About half of its corrections point at the body.** 167 of 326 at the
+  defaults, 196 of 379 under the candidate, the furthest 2.3 and 2.7 mm. That
+  is not a defect: two layers pressed together have to separate along their own
+  normals, and on the inner layer that normal points at the skin.
+* **So depenetration is handed work it would not otherwise see.** The last
+  depenetration arrives with 0 vertices inside the body with the stage off, 31
+  at the defaults with it on, 6 under the candidate.
+* **And the number the test reads does not track that.** At the defaults the
+  stage hands depenetration 31 vertices it would not have had and the count
+  goes **down**, 84 against 96. Under the candidate it hands it 6 and the count
+  goes **up**, 74 against 63. `report.depenetrated` is assigned rather than
+  accumulated in `pipeline.fit`, so it is the last cycle's count, and it counts
+  vertices moved rather than vertices inside or how deep. It is not monotone in
+  anything the assertion is about.
+* **The garment ends up fine either way.** After the whole fit, with the stage
+  on against off: 81 vertices inside the body against 86 at the defaults, 68
+  against 64 under the candidate, out of 7773, and the crossings the stage
+  exists for fall from 456 to 307 and from 478 to 308. The worst case is four
+  more vertices inside, one part in 1900, against 170 crossings cleared.
+
+So the candidate does not break self collision. What it breaks is a proxy, and
+the fix is in the fixture: lock the vertices still inside the body **after the
+fit** and how deep they are, which is what a user sees, instead of a count from
+one cycle of a stage that runs six times. That rewrite is not done, and it is
+the honest next task on this fixture.
+
+Read trap 21 before trusting the first version of any of this. The script's
+first draft counted vertices with a radius under 400 mm as inside the body, on
+a ball whose faces sit up to 6 mm under that radius, and reported 816 vertices
+inside at the defaults with the stage switched off.
+
+### Giving the floor more passes instead of weakening the bend
+
+The fourth and fifth answers to the area loss, both from 2026-12-22, and the
+fifth one works.
+
+`relax.bend_mean_free` was the fourth. The bend correction reads a
+neighbourhood through `neighbor_average` and then moves only the vertex at the
+centre, so nothing pushes back and the constraint can translate and shrink a
+patch for free. With the flag on, the equal and opposite reaction is scattered
+over the neighbours through `Topology.neighbor_average_spread` and the pair
+conserves the centroid. **It buys nothing**: the sleeve 52.9% against 53.0%,
+the collar 65.2% against 65.0%, the relief fixture 74.2% against 74.0%, and on
+the pleat 68.1% of area against 67.6% while the pleat's depth falls to 18.9%
+from 27.3%. It is in the tree, off, for the reason `bend_by_valence` is.
+
+Its value is what it rules out, and it is worth stating plainly because it is
+why four remedies in a row failed: **conserving the centroid does not conserve
+arc length.** Pulling a zigzag towards the average of its neighbours shortens
+the path whether or not the reaction is paid back. The shrinkage is the
+smoothing itself, not a free translation, and no reweighting of a smoothing
+term keeps the cloth.
+
+Which leaves the asymmetry as the diagnosis actually states it: the floor's
+correction is divided by valence and the bend's is not, so the floor is worth
+about a sixth of its error per pass against the bend's whole. The fifth answer
+raises the floor's authority instead of lowering the bend's.
+`relax.stretch_passes` runs the stretch constraint more than once per
+iteration, with the bend applied once after them. 1 is today's behaviour
+exactly.
+
+| | area kept | the default | floor% | 99th strain |
+|---|---|---|---|---|
+| sleeve, 6 passes | 80.2% | 53.0% | 60.9% against 67.0% | 1.23 |
+| collar, 6 passes | 81.3% | 65.0% | 64.9% against 89.2% | 1.12 |
+| pleat, 6 passes | 79.1% | 67.6% | 61.4% against 67.1% | 1.07 |
+| relief, 6 passes | 78.9% | 74.0% | 79.9% against 78.1% | |
+| sleeve, 3 passes | 65.3% | 53.0% | 72.2% | 1.33 |
+| collar, 3 passes | 69.9% | 65.0% | 91.0% | 1.32 |
+| pleat, 3 passes | 75.6% | 67.6% | 65.3% | 1.08 |
+| relief, 3 passes | 74.6% | 74.0% | 76.9% | |
+
+**And the pleat keeps more of its shape, not less**: 35.0% of its depth at six
+passes and 35.1% at three, against 27.3% at the defaults. Every earlier remedy
+paid for area in shape, because every earlier remedy worked by weakening the
+bend. This one does not touch the bend, which is the whole point of it, and the
+fraction of edges crushed under the band's floor falls where the area is won,
+which is the diagnosis showing up as the mechanism rather than as a story.
+
+Cost on the relief fixture, whole fit: 448 ms at the defaults, 488 at three
+passes, 578 at six, so 1.09x and 1.29x. Cheaper than it sounds because the
+stretch block is a handful of vectorised numpy operations and the fit has four
+other stages.
+
+#### What the whole suite says about six passes
+
+Run the same way the earlier candidate was, every fixture through
+`tools/with_defaults.py` with `stretch_passes=6` as the default. **Nineteen of
+the twenty four pass unchanged**, and the three that the earlier candidate
+broke are among them: `test_band`, which exists to hold stretch down, and
+`test_probes` and `test_selfcol`, which it stopped reproducing. `test_bust`
+holds too, 0 of 2065 breast vertices uncovered and nothing inside the body.
+
+The five that do not:
+
+* **The four area fixtures**, which assert the loss. `test_area`, `test_sleeve`,
+  `test_collar` and `test_pleat` all fail on lines of the form "the default fit
+  loses a third of the cloth", now reading 79.1%, 80.2%, 81.3% and 79.1%. That
+  is them doing their job, and it is the same way they failed against the
+  earlier candidate.
+* **`test_fold` stops reproducing its own blind spot**, exactly as it did
+  before: the guard saves no area, 1x, and leaves 38 triangles flipped against
+  37 without it. Cloth that is not being crushed does not fold, so the fixture
+  has nothing to catch. Not a regression in the garment, and still debt: a test
+  that no longer measures what it was written for.
+* **The sleeve's reach-free protocol loosens**, the five configurations ending
+  3.02 mm apart instead of 0.58, out of 40 mm of travel. Better than the 4.51
+  mm the earlier candidate gave and still past what makes that comparison mean
+  anything.
+
+Two things it does that the earlier candidate did not. The **dense pleat band
+tangles far less**: 3061 crossings with nothing switched on, against 7395 at the
+defaults, so more surviving cloth comes with less cloth through cloth, not
+more. The two assertions about clearing them fail on thresholds written for
+7395. And **the optional stages change places**: with the floor given its
+authority, the springs alone keep more cloth than ARAP everywhere, the sleeve
+80.2% against 53.2%, the collar 81.3% against 65.4%. ARAP still keeps more
+pleat than the springs, 39.7% against 35.0%, and shape matching more still at
+42.1%. None of that changes those stages shipping off, and all of it is
+measured with them off except where the table says otherwise.
+
+What is not done: **the defaults have not moved.** The rule in this project is
+that a fit keeping 27 points more cloth is either visibly better or visibly
+worse on a real garment and no percentage settles it, and that is as true of
+this remedy as of the one before it. The reach-free fixtures would also need
+rewriting around it before they could judge it, since one of them has already
+stopped holding. What has changed is which change is worth putting in front of
+a person first: this one keeps the bend, keeps more cloth than dropping the
+bend did, keeps more of the pleat than the defaults do, and tangles less.
 
 ### Documentation and interface
 

@@ -240,7 +240,12 @@ def main():
                      ("12 iterations", dict(relax_iterations=12)),
                      ("bend 0, 12 iterations",
                       dict(bend_stiffness=0.0, relax_iterations=12)),
-                     ("bend by valence", dict(bend_by_valence=True))):
+                     ("bend by valence", dict(bend_by_valence=True)),
+                     ("bend mean free", dict(bend_mean_free=True)),
+                     ("bend mean free, 12 it",
+                      dict(bend_mean_free=True, relax_iterations=12)),
+                     ("stretch x3", dict(stretch_passes=3)),
+                     ("stretch x6", dict(stretch_passes=6))):
         runs[name] = run(shell, bvh, **kw)
 
     print()

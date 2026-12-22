@@ -87,6 +87,17 @@ class FitSettings:
     # relaxation loses: see `relax.relax` for the measurement and
     # `tests/test_area.py` for the fixture.
     bend_by_valence: bool = False
+    # Scatters the equal and opposite reaction of the bend correction over the
+    # neighbours it read, so the constraint cannot shrink a patch for free. Off
+    # by default. It is a different axis from `bend_by_valence` above: the
+    # strength of the bend is untouched. See `relax.relax`.
+    bend_mean_free: bool = False
+    # How many times the stretch constraint runs per relaxation iteration, with
+    # the bend applied once after them. 1 is the current behaviour. It is the
+    # authority the band's floor gets against the bend, and the only remedy to
+    # the area loss that does not weaken the bend where the cloth is not
+    # compressed. See `relax.relax`.
+    stretch_passes: int = 1
 
     # Self collision
     self_collide: bool = False
@@ -315,6 +326,8 @@ def fit(
                 tris=garment_tris,
                 limit_fold=settings.limit_fold,
                 bend_by_valence=settings.bend_by_valence,
+                bend_mean_free=settings.bend_mean_free,
+                stretch_passes=settings.stretch_passes,
             )
 
         # 3b. self collision, before the body stages so the body wins
