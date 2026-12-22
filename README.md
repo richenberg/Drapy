@@ -147,8 +147,8 @@ and are not.
 
 ## Getting help
 
-- **[Discord](https://discord.gg/y8JbC4UEYw)** — the `#drapy-help` channel in The Richenberg Den. Post the body, the garment and what you tried; a screenshot of the fit says more than a description of it.
-- **[Issues](https://github.com/richenberg/Drapy/issues)** — bugs and suggestions.
+- **[Discord](https://discord.gg/y8JbC4UEYw)**: the `#drapy-help` channel in The Richenberg Den. Post the body, the garment and what you tried. A screenshot of the fit says more than a description of it.
+- **[Issues](https://github.com/richenberg/Drapy/issues)**: bugs and suggestions.
 
 ## License
 
