@@ -9,11 +9,72 @@ console (Window > Toggle System Console) and to the Info editor as well.
 
 It answers, in order, the only question that matters: is the garment going
 through the chest *right now*, and if it is, is that the fit or the weights?
+
+It also runs headless, on a saved file, which is how it was finally run at all:
+
+    blender --background --factory-startup --python tools/diag_chest.py -- \
+        --blend "C:/path/Base_Female.blend" --body Body --garment uni_wool.001
+
+Add `--fit` to measure again after one click of *Fit to body*, which is the
+before and after of the complaint in a single run. The file is opened and never
+written to.
 """
+
+import pathlib
+import sys
 
 import numpy as np
 import bpy
 from mathutils import Vector, bvhtree
+
+
+def headless():
+    """Opens a file and fills the panel in, for the command line form above.
+
+    Returns True if it ran, so the in session form is left exactly as it was:
+    pasted into the Scripting editor there is no `--` in argv and none of this
+    happens.
+    """
+    if "--" not in sys.argv:
+        return False
+    argv = sys.argv[sys.argv.index("--") + 1:]
+    opts = {}
+    key = None
+    for item in argv:
+        if item.startswith("--"):
+            key = item[2:]
+            opts[key] = True
+        elif key:
+            opts[key] = item
+            key = None
+    if "blend" not in opts:
+        raise SystemExit("--blend is required in the command line form")
+
+    path = pathlib.Path(str(opts["blend"]))
+    if not path.exists():
+        raise SystemExit(f"no such file: {path}")
+    bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False)
+
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+    import drapy
+    if getattr(bpy.context.scene, "drapy", None) is None:
+        drapy.register()
+
+    s = bpy.context.scene.drapy
+    body = bpy.data.objects.get(str(opts.get("body", "Body")))
+    garment = bpy.data.objects.get(str(opts.get("garment", "")))
+    if body is None or garment is None:
+        meshes = [o.name for o in bpy.data.objects if o.type == "MESH"]
+        raise SystemExit(f"body or garment not found. Meshes: {meshes}")
+    s.body, s.garment = body, garment
+
+    if opts.get("fit"):
+        bpy.ops.object.select_all(action="DESELECT")
+        garment.select_set(True)
+        bpy.context.view_layer.objects.active = garment
+        print("### running Fit to body first, as asked")
+        print("### fit:", bpy.ops.drapy.fit())
+    return True
 
 
 def ev(obj, dg):
@@ -141,4 +202,5 @@ def main():
         print("### the garment has NO breast group at all -> transfer the weights.")
 
 
+headless()
 main()

@@ -130,6 +130,18 @@ with the extra ray came out faster than the one without it, which is impossible.
 Comparing across runs made a 10% change look like 3x. Separate runs of
 `test_perf.py` gave anywhere from 5.7 s to 7.6 s for identical code.
 
+```bash
+blender --background --factory-startup --python tools/perf_configs.py
+```
+
+Times several `FitSettings` configurations against each other the way that rule
+requires: one process, the mesh built once, three runs each, best of three, at
+7082 and 23982 garment vertices. `tools/with_defaults.py` cannot answer a
+performance question at all, since it runs one configuration per Blender
+launch, and comparing across launches is the mistake the rule is about. It was
+how a candidate relaxation came to be written up as costing 1.76x when it
+costs about a tenth.
+
 ## Which lines the suite never reaches
 
 ```bash

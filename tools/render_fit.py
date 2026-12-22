@@ -46,6 +46,10 @@ ap.add_argument("--engine", default="workbench",
                 choices=("workbench", "eevee", "cycles"))
 ap.add_argument("--res", type=int, default=1100)
 ap.add_argument("--views", default="front,quarter")
+ap.add_argument("--tighten", type=float, default=None,
+                help="0 keeps each vertex's clearance, 1 tightens all of it. "
+                     "Left alone, the file's own setting is used; the "
+                     "synthetic fixture uses 1, or nothing visible happens")
 args = ap.parse_args(argv)
 
 OUT = pathlib.Path(args.out)
@@ -191,6 +195,17 @@ drapy.register()
 scene = bpy.context.scene
 scene.drapy.body = body
 scene.drapy.garment = garment
+
+tighten = args.tighten
+if tighten is None and not args.blend:
+    # The synthetic tube starts 120 mm off a 300 mm body and the addon's
+    # default preserves that clearance, so the fit correctly does almost
+    # nothing and the still shows a tube next to a sphere. A real garment is
+    # already near the body and does not need this.
+    tighten = 1.0
+if tighten is not None:
+    scene.drapy.tighten = tighten
+print(f"tighten: {scene.drapy.tighten}")
 
 # The fit needs the garment active and selected, the way a click leaves it.
 bpy.ops.object.select_all(action="DESELECT")

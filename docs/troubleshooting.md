@@ -111,6 +111,31 @@ its own.
 the cloth does not, that is correspondence. Region pairing is what fixes it, and
 it takes the weight going to chest bones from 63% to 100%.
 
+### Tell the three apart without guessing
+
+```bash
+blender --background --factory-startup --python tools/diag_chest.py -- \
+    --blend "path/to/file.blend" --body Body --garment Cardigan --fit
+```
+
+`tools/diag_chest.py` measures the garment against the body in the pose on
+screen and then again with the skeleton at rest, and says which of the three
+you have. With `--fit` it does it after one click of *Fit to body*, which is
+the question most people actually have: is this the fit, or is it what happens
+afterwards.
+
+The two answers mean different things and it is worth being plain about which:
+
+* **Still going through at rest** is the fit. The clearance and the match are
+  the levers, in that order, and the marker fixes position rather than
+  coverage.
+* **Nothing at rest, still going through in the pose** is not the fit at all.
+  The garment is not following the body, either because it inherits torso
+  weights, which pairing fixes, or because it has no vertex groups and no
+  Armature modifier at all, in which case the body moves under a garment that
+  stays where it is. Transfer the weights. No amount of refitting helps,
+  because the fit was already right in the frame it was computed in.
+
 ## A bone comes through the fabric and no vertex is inside the body
 
 A wrist, a shin, a finger, the edge of a shoulder blade: anything narrower than

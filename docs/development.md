@@ -916,6 +916,26 @@ passes, 578 at six, so 1.09x and 1.29x. Cheaper than it sounds because the
 stretch block is a handful of vectorised numpy operations and the fit has four
 other stages.
 
+On a mesh of a realistic size it is cheaper still, and that answers a question
+this file had left open about the earlier candidate too. `tools/perf_configs.py`
+times every configuration in **one process, best of three**, which is what trap
+15 demands and what `with_defaults.py` cannot do, since it runs one
+configuration per Blender launch:
+
+| | 7082 vertices | 23982 vertices |
+|---|---|---|
+| defaults | 1.65 s | 5.68 s |
+| bend 0, 12 iterations | 1.09x | 1.12x |
+| 3 passes | 1.08x | 1.08x |
+| 6 passes | 1.20x | 1.21x |
+| 6 passes, 12 iterations | 1.82x | 1.83x |
+
+So **the earlier candidate costs about a tenth, not the 1.76x** the area fixture
+suggested, and six passes about a fifth. The fixture's figure was the fixture:
+1500 vertices, where the stages that do not scale with the relaxation are a
+larger share of the fit. Neither candidate is expensive on a garment, and the
+cost objection to moving the default is smaller than it looked.
+
 #### What the whole suite says about six passes
 
 Run the same way the earlier candidate was, every fixture through
@@ -1001,3 +1021,11 @@ bend did, keeps more of the pleat than the defaults do, and tangles less.
     faster than a player for a before-and-after of *Dress*. No sound, and the
     file grows quickly, so keep it to a few seconds.
   * Stills belong in `docs/`, next to the tutorial that refers to them.
+  * **A still does not need anybody at a screen.**
+    `tools/render_fit.py` opens a file, frames the garment, renders a before,
+    runs *Fit to body*, and renders an after, in background mode. Workbench by
+    default, since it is the engine that always works headless and needs no
+    lamps; `--engine eevee` or `--engine cycles` when the picture is going
+    somewhere that deserves one. It never writes to the .blend it opens. What
+    still needs a person is a screenshot of the panel and the clip, because
+    the interface and the cursor do not exist in background mode.
