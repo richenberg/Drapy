@@ -696,10 +696,56 @@ not move yet.** What is missing is not another headless measurement. It is
 somebody looking at a real garment on a real body, which is the top of the list
 in `HANDOFF.md` for reasons that have nothing to do with this. What is settled
 is that the thing to chase lives in `relax.py`, between the valence division
-and the bend, and not in the three optional stages. The untried idea the
-diagnosis actually names is **dividing the bend correction by valence** like
-the stretch correction, instead of dropping it; on the bust that lands between
-the two, 148.7% of area against 136.1 and 166.5.
+and the bend, and not in the three optional stages.
+
+### The middle answer, tried, and it is the worst of the three
+
+`relax.bend_by_valence`, added 2026-12-22, divides the bend correction by the
+same valence the stretch correction is divided by, instead of dropping the bend
+altogether. It is the asymmetry the diagnosis names, so it looked like the
+sensible middle, and it is kept in the tree **off** for one reason: the next
+person will think of it too.
+
+It buys no cloth anywhere: the sleeve 52.9% against 53.0%, the collar 65.4%
+against 65.0%, the relief fixture 74.3% against 74.0%. On the pleat it is worse
+than the default on both counts, 65.1% of area against 67.6% and the pleat's
+**depth 13.0% against 27.3%**, half of what shape survived. On the bust it
+reaches 150.7% of rest area, which on that fixture means more stretch, with
+both tails worse than the default: the longest edge 6.18x against 4.88x, the
+shortest 0.066 against 0.134.
+
+So the three answers are not a scale with a safe middle. Dropping the bend
+keeps far more cloth and costs a crossing, keeping it keeps the least cloth,
+and halving its authority collects the costs of both. The row is in
+`tests/test_area.py`, the numbers are in the docstring of `relax.relax`, and
+`tools/with_defaults.py` reproduces any of it.
+
+### The order of the two constraints, tried and removed
+
+The cheapest thing the diagnosis suggests, tried the same day and **not kept**:
+run the stretch constraint *last* within each relaxation iteration instead of
+first, so the one holding edge length is the one whose correction is not then
+partly undone. No strength changes and no count changes, only which of the two
+has the last word, and on cloth the projection has compressed that is the whole
+argument between them.
+
+It changes nothing measurable. Sleeve 53.0% of its area against 53.0%, collar
+65.0% against 65.0%, the relief fixture 74.0% against 74.0%, pleat 68.2%
+against 67.6% with its depth 28.0% against 27.3%. Three of the four identical
+to three significant figures.
+
+Why, as far as anybody can tell: the relaxation gets four iterations and then
+the projection runs again, so whichever constraint finished last inside an
+iteration has its result reconsidered immediately. The order would matter in a
+solver that converged within the stage. This one does not converge within the
+stage, by design, which is the same reason the stretch correction loses the
+argument at all.
+
+The flag was written, measured and removed, because a switch that changes
+nothing is a liability in a solver and these two paragraphs carry everything it
+knew. `bend_by_valence` was kept in the same session for the opposite reason:
+its answer is surprising enough, worse at both ends than either extreme, that a
+reader told about it without the evidence would reasonably not believe it.
 
 ### Documentation and interface
 

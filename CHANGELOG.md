@@ -5,6 +5,47 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-22, the constraint order, tried and removed
+
+Running the stretch constraint last within each relaxation iteration instead of
+first, so the one holding edge length is the one whose correction is not then
+partly undone. The cheapest thing the diagnosis suggests: no strength changes,
+no count changes, only which of the two has the last word.
+
+It changes nothing measurable. Sleeve 53.0% of its area against 53.0%, collar
+65.0% against 65.0%, the relief fixture 74.0% against 74.0%, pleat 68.2%
+against 67.6% with its depth 28.0% against 27.3%.
+
+Why: the relaxation gets four iterations and then the projection runs again, so
+whichever constraint finished last has its result reconsidered immediately. The
+order would matter in a solver that converged within the stage, and this one
+does not, by design, which is the same reason the stretch correction loses the
+argument at all. **The flag was written, measured and removed**: a switch that
+changes nothing is a liability in a solver, and the measurement is what was
+worth keeping.
+
+### 2026-12-22, the middle answer, tried and worse than both ends
+
+`relax.bend_by_valence`, off by default and staying off. It divides the bend
+correction by the same valence the stretch correction is divided by, instead of
+dropping the bend altogether, which is the asymmetry the diagnosis below names
+and the obvious thing to try next.
+
+It is the worst of the three. No cloth anywhere: sleeve 52.9% against 53.0%,
+collar 65.4% against 65.0%, the relief fixture 74.3% against 74.0%. On the
+pleat it is worse than the default twice over, 65.1% of area against 67.6% and
+the pleat's **depth 13.0% against 27.3%**. On the bust it reaches 150.7% of
+rest area with both strain tails worse than the default, the longest edge 6.18x
+against 4.88x and the shortest 0.066 against 0.134.
+
+It is kept, off, because the next person will think of it too, and a flag with
+these numbers answers them in a minute where reimplementing it costs an
+afternoon. `test_area.py` carries the row and `relax.relax`'s docstring the
+rest; `tools/with_defaults.py` reproduces any of it. The three answers are not a
+scale with a safe middle: dropping the bend keeps far more cloth and costs a
+crossing, keeping it keeps the least, and halving its authority collects the
+costs of both.
+
 ### 2026-12-22, the whole suite against the candidate defaults
 
 `tools/with_defaults.py`, kept in the repository because this question kept
