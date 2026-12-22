@@ -27,7 +27,7 @@ tests/              23 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
-  diag_peito.py     read only diagnostic for a live Blender session
+  diag_chest.py     read only diagnostic for a live Blender session
 docs/               this folder
 ```
 

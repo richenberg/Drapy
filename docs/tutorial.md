@@ -308,7 +308,7 @@ editor keeps the whole thing. Worth knowing:
 
 ## 10. A diagnostic for a session that is already going wrong
 
-`tools/diag_peito.py` is read only. It changes nothing and saves nothing. Open
+`tools/diag_chest.py` is read only. It changes nothing and saves nothing. Open
 it in the Scripting workspace and hit Run, with Body and Garment already picked in
 the panel. It measures penetration in the current pose, repeats the measurement
 with the skeleton at rest, and gives a verdict: is this the fit, the weights, or
