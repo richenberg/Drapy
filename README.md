@@ -2,6 +2,13 @@
   <img src="docs/Logo/drapy-badge.svg" alt="Drapy" width="180">
 </p>
 
+<p align="center">
+  <a href="https://github.com/richenberg/Drapy/releases/latest"><img src="https://img.shields.io/github/v/release/richenberg/Drapy?style=flat-square&color=8E44AD&label=Download" alt="Download"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8E44AD?style=flat-square" alt="License: GPL-3.0"></a>
+  <a href="https://www.blender.org/"><img src="https://img.shields.io/badge/Blender-5.1%2B-E87D0D?style=flat-square" alt="Blender 5.1+"></a>
+  <a href="https://discord.gg/y8JbC4UEYw"><img src="https://img.shields.io/badge/Discord-The%20Richenberg%20Den-5865F2?style=flat-square" alt="Discord"></a>
+</p>
+
 # Drapy
 
 A Blender addon that fits 3D clothing to a character body and transfers skinning
@@ -137,6 +144,11 @@ happened. They cover numerical stability, penetration, rigid shape
 preservation, edge stretch and weight correctness. See [docs/testing.md](docs/testing.md) for
 how to run them one at a time and for the two exit codes that look like failures
 and are not.
+
+## Getting help
+
+- **[Discord](https://discord.gg/y8JbC4UEYw)** — the `#drapy-help` channel in The Richenberg Den. Post the body, the garment and what you tried; a screenshot of the fit says more than a description of it.
+- **[Issues](https://github.com/richenberg/Drapy/issues)** — bugs and suggestions.
 
 ## License
 
