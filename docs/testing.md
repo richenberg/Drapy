@@ -148,11 +148,19 @@ costs about a tenth.
 bash tools/coverage.sh
 ```
 
-Runs every fixture under `tools/covtrace.py`, a `sys.settrace` line tracer, and
-prints what each file in `drapy/` executed and what it never did. No dependency
-outside Blender's own Python: coverage.py is not in there, and installing into
-the user's Blender is a change to their machine that a measurement does not get
-to make.
+Runs every fixture under `tools/covtrace.py` and prints what each file in
+`drapy/` executed and what it never did. No dependency outside Blender's own
+Python: coverage.py is not in there, and installing into the user's Blender is
+a change to their machine that a measurement does not get to make.
+
+It counts lines with `sys.monitoring` and not `sys.settrace`, which is the
+difference between a tool you use and one you abandon. A `settrace` tracer runs
+on every line executed, so its cost follows how much work the code does:
+`test_area.py` under one did not finish in fifteen minutes, because it runs
+nine whole fits and the probes loop in Python. With `sys.monitoring`, whose
+callback can return `DISABLE` to switch a single code location off for good, the
+same fixture takes **6 seconds**. Coverage only ever asks whether a line ran,
+never how often, so paying once per line is exactly right.
 
 It is a map, not a gate. Nothing fails on a percentage and no number from it
 goes in a badge: the set of lines it calls executable comes from `co_lines()`,
@@ -160,6 +168,39 @@ which does not agree with coverage.py's on docstrings, bare `else` branches and
 multi line expressions. What it answers is the question the brush answered the
 expensive way, when three of the four faults in its first real session sat in
 the lines `--background` never runs: **which lines are those**.
+
+It counts the **installed** copy as well as this one. `test_ops`,
+`test_install` and `test_ui` run without `--factory-startup` and enable `drapy`
+as an installed module, so the lines they execute are in Blender's addons
+folder. Counting only this folder threw all three away and reported `ui.py` at
+21.4%, with the one fixture written to exercise every panel contributing
+nothing at all. Install before running it, the same as for the suite, or those
+three measure a stale copy.
+
+### What the first run of it found
+
+81.8% of 3476 lines, which is higher than expected, and the holes are not
+where they were assumed to be. `core/` is 87% to 100% everywhere except
+`brush.py` at 77.1% and `depen.py` at 72.7%. Two of those holes are worth
+naming, because neither is a modal operator and both are reachable from a
+fixture:
+
+* **The depenetration fade has never run.** `depen.py` lines 92 to 108, the
+  whole of `lower_fade` and `upper_fade`, which are panel controls with
+  tooltips. Both default to 0, no fixture sets either, and the branch is
+  skipped before it starts. A shipped control with no test at all.
+* **The brush's ARAP branch has never run**, `brush.py` 306 and 333 to 340,
+  and `test_brush.py` believes otherwise. It builds `BrushSettings(relax_
+  method="arap")`, calls `settle` with it, and checks that it "settles the
+  patch too" and "lands somewhere else than the springs do". The cotangent
+  weights are built only when `relax_method == "arap"` **and** `len(sub_tris)`,
+  and the second half is false there, so the stroke relaxes with the springs
+  and the assertions pass on the fallback. Whatever difference the test
+  measures between its two calls, it is not ARAP against springs.
+
+The rest is the interface: `ops.py` at 68.2% and `ui.py` at 75.5%, which is
+the modal brush, the draw callbacks and the error paths. That part is the
+list of what a person has to look at.
 
 Read the result as two piles. Lines no fixture reaches because a fixture could
 reach them are debt. Lines no fixture can reach, modal operators, the draw

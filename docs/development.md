@@ -270,6 +270,21 @@ These all happened. Each one cost at least an hour.
     product against the body's normal. Third one of these in two days: the
     measurement is the part most likely to be wrong, not the cloth.
 
+22. **A test that raises was counted as a pass.** `blender --background
+    --python x.py` exits **0** when the script raises: the traceback goes to
+    stderr and the exit code does not move. `run_tests.sh` asked for exit 0
+    and no line starting with `  FAIL`, and a fixture that died on its first
+    call printed neither, so the suite reported 28/28 with `test_brush`
+    raising `AttributeError` before its first check. It was found by reading
+    that test's own output for an unrelated reason, which is luck and not a
+    process. The runner now greps for `Traceback (most recent call last)` as
+    well and prints the exception line. Any runner written against Blender
+    needs that check, because the exit code is not one. Scope it: the first
+    version of the check greped for the word `Traceback` and failed the three
+    tests that run without `--factory-startup`, on a traceback raised by an
+    unrelated addon in the same Blender, which builds a GPU shader on import
+    and cannot in background mode. A traceback counts only if Drapy is in it.
+
 ## Roadmap
 
 In the order it should be taken, one step at a time, with the whole suite run

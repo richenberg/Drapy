@@ -17,7 +17,19 @@ Or one test at a time, then the report:
 
 Why not coverage.py: it is not in Blender's Python, and installing into the
 user's Blender is a change to their machine that a measurement does not get to
-make. `sys.settrace` is in the standard library and this is sixty lines of it.
+make. The standard library has what is needed.
+
+**It uses `sys.monitoring`, not `sys.settrace`, and that is the difference
+between a tool and an afternoon.** A `settrace` tracer is called for every line
+executed, forever, so the cost is proportional to how much work the code does.
+The first version of this script was that, and `test_area.py` alone did not
+finish in fifteen minutes: it runs nine whole fits, and the stages that loop in
+Python, the probes above all, turn into millions of callbacks. `sys.monitoring`
+(PEP 669, Python 3.12 and up, and Blender 5.1 runs 3.13) lets the callback
+return `DISABLE`, which switches that **one code location** off for good. A
+line costs one callback ever, which is all coverage needs: the question is
+whether a line ran, never how often. `settrace` is kept as a fallback for a
+Blender old enough to need it.
 
 What counts as a line that could have run: every line number the compiler
 attached bytecode to, from `co_lines()` over the module's code objects. That
@@ -111,15 +123,82 @@ if argv[0] != "run" or len(argv) < 2:
 
 target = argv[1]
 hits: dict[str, set[int]] = {}
+PKG_STR = str(PKG)
+_names: dict[str, str | None] = {}
+
+
+def _name_of(path: str) -> str | None:
+    """`drapy/core/relax.py` for a file of the addon, None for anything else.
+
+    Two copies of the addon count, and that is not a nicety. `test_ops`,
+    `test_install` and `test_ui` run WITHOUT `--factory-startup` and enable
+    `drapy` as an installed module, so the code they execute lives in
+    Blender's addons folder and not in this repository. Matching only on the
+    repository path threw all three away and reported `ui.py` at 21.4%, with
+    the one fixture written to exercise every panel contributing nothing.
+
+    The answer is cached per filename, because this is called once per code
+    location and `pathlib` is not free.
+    """
+    if path in _names:
+        return _names[path]
+
+    name = None
+    try:
+        resolved = pathlib.Path(path).resolve()
+    except OSError:
+        resolved = None
+
+    if resolved is not None:
+        try:
+            name = resolved.relative_to(ROOT).as_posix()
+        except ValueError:
+            # An installed copy: .../scripts/addons/drapy/core/relax.py, and
+            # on 4.2 and newer .../extensions/<repo>/drapy/... as well. Take
+            # the path from its last `drapy` directory, which is the package
+            # root in either case, so it lines up with the repository's names.
+            parts = resolved.parts
+            for i in range(len(parts) - 2, -1, -1):
+                if parts[i].lower() == "drapy":
+                    name = "/".join(parts[i:])
+                    break
+        if name is not None and not name.startswith("drapy/") \
+                and name != "drapy":
+            name = None
+
+    _names[path] = name
+    return name
 
 
 def tracer(frame, event, arg):
-    path = frame.f_code.co_filename
-    if not path.startswith(str(PKG)):
+    """The fallback, for a Python without `sys.monitoring`."""
+    name = _name_of(frame.f_code.co_filename)
+    if name is None:
         return None
-    name = pathlib.Path(path).resolve().relative_to(ROOT).as_posix()
     hits.setdefault(name, set()).add(frame.f_lineno)
     return tracer
+
+
+def start_monitoring() -> bool:
+    mon = getattr(sys, "monitoring", None)
+    if mon is None:
+        return False
+
+    tool = mon.COVERAGE_ID if hasattr(mon, "COVERAGE_ID") else 2
+
+    def on_line(code, line_number):
+        # DISABLE in both branches: a line of drapy's is recorded once and
+        # never asked about again, and a line of anything else is switched
+        # off the first time it is seen. That is what keeps this cheap.
+        name = _name_of(code.co_filename)
+        if name is not None:
+            hits.setdefault(name, set()).add(line_number)
+        return mon.DISABLE
+
+    mon.use_tool_id(tool, "drapy-coverage")
+    mon.register_callback(tool, mon.events.LINE, on_line)
+    mon.set_events(tool, mon.events.LINE)
+    return True
 
 
 def dump():
@@ -137,8 +216,12 @@ atexit.register(dump)
 
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-sys.settrace(tracer)
+
+monitoring = start_monitoring()
+if not monitoring:
+    sys.settrace(tracer)
 try:
     runpy.run_path(str(ROOT / "tests" / target), run_name="__main__")
 finally:
-    sys.settrace(None)
+    if not monitoring:
+        sys.settrace(None)

@@ -98,6 +98,15 @@ class BrushSettings:
     stretch_max: float = 1.6
     stretch_inner: float = 0.08
     limit_fold: bool = True
+    # These three mirror `pipeline.FitSettings` the way everything above them
+    # does, and they are here so a stroke relaxes the way the fit does. They
+    # are not panel controls and nothing sets them today: all three are the
+    # value that turns them off. If one of them ever becomes a default of the
+    # fit, it has to be changed in both places, or the brush goes on relaxing
+    # the old way under the user's cursor and the seam shows.
+    bend_by_valence: bool = False
+    bend_mean_free: bool = False
+    stretch_passes: int = 1
     # Depenetration
     depenetrate: bool = True
     depen_margin: float = 0.002
