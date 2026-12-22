@@ -5,6 +5,26 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-21, the suite reads in English
+
+The last of the Portuguese in the project, after the interface on 18/12 and
+the addon's own comments earlier the same day. Every docstring, comment and
+message in `tests/` is English, and so is the failure label `run_tests.sh`
+greps for: `FAIL` where it used to be `FALHA`. Six test files were renamed
+with their subject, `test_axila`, `test_borda`, `test_dobra`, `test_busto`,
+`test_faixa` and `test_marcador` becoming `test_armpit`, `test_border`,
+`test_fold`, `test_bust`, `test_band` and `test_marker`, which meant the
+runner's list and two comments in `core/` that quote a test by name.
+`tools/diag_peito.py` became `tools/diag_chest.py`, including the verdict it
+prints, and the two docs that point at it followed.
+
+Nothing in the behaviour moved. The suite is green on the same checks it was
+green on before.
+
+What stays Portuguese is what is not prose: the bone name keywords in `ops.py`
+and the vertex group search in `diag_chest.py`, which exist to match rigs built
+in Portuguese, and the two `.pt-BR` documents kept as they were written.
+
 ### 2026-12-21, the brush relaxes the way the fit does
 
 `brush.BrushSettings` gained `relax_method` and `arap_strength`, filled from

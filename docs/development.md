@@ -491,12 +491,20 @@ be turned on.
   exist. Four report strings are matched by `test_marker_ops.py`: change one
   and that test has to change with it.
 * Comments and docstrings in `ops.py` and in `core/` were translated on
-  2026-12-21, so the whole addon reads in one language. **The tests were not.**
-  `tests/` is still Portuguese throughout, docstrings, comments and the `FALHA`
-  label that `run_tests.sh` greps for, while `testing.md` describes those same
-  tests in English. Translating them means touching the runner's grep and every
-  fixture at once, and it is worth its own decision rather than drifting file by
-  file.
+  2026-12-21, so the whole addon reads in one language. The tests followed the
+  same day, docstrings, comments and the failure label the runner greps for,
+  which is `FAIL` now and was `FALHA`. Six files were renamed with their
+  subject: `test_axila`, `test_borda`, `test_dobra`, `test_busto`, `test_faixa`
+  and `test_marcador` became `test_armpit`, `test_border`, `test_fold`,
+  `test_bust`, `test_band` and `test_marker`. `run_tests.sh` names every test,
+  and two comments in `core/` quote a test by name, so a rename there is three
+  places and not one. `tools/diag_peito.py` became `tools/diag_chest.py` on the
+  same pass, referred to from `development.md` and `tutorial.md`.
+* What is deliberately still Portuguese: the bone name keywords in `ops.py`
+  (`braço`, `clavícula`, `fêmur`, `pé`) and the vertex group search in
+  `diag_chest.py`, which match rigs built in Portuguese and would stop matching
+  if translated. `docs/README.pt-BR.md` and `docs/HANDOFF.pt-BR.md` are the
+  original write up, kept as it was.
 * The tutorial has no screenshots yet. The panel sections and the Empty
   placement for the bust marker are the two places where a picture would save
   the most words.
