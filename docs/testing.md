@@ -130,6 +130,30 @@ with the extra ray came out faster than the one without it, which is impossible.
 Comparing across runs made a 10% change look like 3x. Separate runs of
 `test_perf.py` gave anywhere from 5.7 s to 7.6 s for identical code.
 
+## Which lines the suite never reaches
+
+```bash
+bash tools/coverage.sh
+```
+
+Runs every fixture under `tools/covtrace.py`, a `sys.settrace` line tracer, and
+prints what each file in `drapy/` executed and what it never did. No dependency
+outside Blender's own Python: coverage.py is not in there, and installing into
+the user's Blender is a change to their machine that a measurement does not get
+to make.
+
+It is a map, not a gate. Nothing fails on a percentage and no number from it
+goes in a badge: the set of lines it calls executable comes from `co_lines()`,
+which does not agree with coverage.py's on docstrings, bare `else` branches and
+multi line expressions. What it answers is the question the brush answered the
+expensive way, when three of the four faults in its first real session sat in
+the lines `--background` never runs: **which lines are those**.
+
+Read the result as two piles. Lines no fixture reaches because a fixture could
+reach them are debt. Lines no fixture can reach, modal operators, the draw
+callbacks, anything holding a cursor, are the list of what a person has to look
+at before it is called done, and that list belongs in `HANDOFF.md`.
+
 ## What counts as done
 
 For any change to the solver:
