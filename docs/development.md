@@ -23,7 +23,7 @@ drapy/              the addon, and the only folder Blender needs
     posewarp.py     skin and unskin, bake to rest pose
     weights.py      weight transfer with uncertainty
     pipeline.py     FitSettings, fit(), FitReport
-tests/              23 headless tests, run through Blender
+tests/              24 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
