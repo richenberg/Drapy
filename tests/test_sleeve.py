@@ -19,11 +19,23 @@ again: their win comes from a crease, and a tube has none, so there is nothing
 for a stage that preserves local shape to grip. That is the evidence that keeps
 somebody from turning them on for the wrong reason.
 
-The area loss, meanwhile, is worse than the pleat's. The sleeve ends with about
-**half the cloth it started with** and not one edge moved by a measurable
-amount. Losing half a garment through shear while every edge reports healthy is
-not a problem with the optional stages. It is a problem with the default
-relaxation, and it reproduces on a shape with no features to blame.
+The area loss, meanwhile, is worse than the pleat's: the sleeve ends with about
+**half the cloth it started with**. This fixture is also where the explanation
+for that got corrected, on 2026-12-22, so the correction is written here rather
+than in a commit message nobody will read.
+
+The pleat concluded that the area left through *shear*, because the 99th
+percentile of edge strain was 1.05 against a band that does not close until
+1.6. That was the wrong tail. A triangle's area is fixed by its three edge
+lengths, so a garment cannot lose a third of its area with its edges at rest
+length, and it did not: **two thirds of this sleeve's edges end SHORTER than
+the band's floor of 0.95 allows**, the shortest at 0.52. The area left through
+compression, straight through a floor that is supposed to be hard, and the 99th
+percentile could not see it because it only measures edges that stretched.
+
+So the fault is not that the band guards the wrong thing. It is that the band's
+floor is not being enforced, and that is a problem with the default relaxation
+rather than with the optional stages.
 
 What is measured here:
 
@@ -31,8 +43,9 @@ What is measured here:
   crossing anything at rest;
 * that reach is the same in every configuration, which is what makes the rest
   a measurement of shape alone;
-* that the default fit loses half the area with the stretch band untouched,
-  with both numbers side by side;
+* that the default fit loses half the area, and **where it goes**: the low
+  tail of edge strain, not the high one, with the fraction of edges below the
+  band's floor beside it;
 * that the three stages barely move either figure, which is the verdict;
 * that nothing crosses itself in any configuration, so none of the above is an
   artefact of tangled cloth.
@@ -128,6 +141,17 @@ class Sleeve:
         now = np.linalg.norm(pos[self.edges[:, 0]] - pos[self.edges[:, 1]], axis=1)
         return now / rest
 
+    def below_floor(self, pos):
+        """Percentage of edges shorter than the band's floor allows.
+
+        The figure the whole file used to rest on was the 99th percentile of
+        strain, which only looks at edges that **stretched**. Cloth that loses
+        area under tightening is cloth that got SHORTER, and that is the tail
+        the 99th percentile cannot see.
+        """
+        floor = pipeline.FitSettings.stretch_min
+        return 100.0 * float((self.strain(pos) < floor).mean())
+
     def crossings(self, pos):
         return len(selfcol.find_pairs(pos, self.tris))
 
@@ -178,16 +202,27 @@ def main():
     off, _, off_ms = run(sleeve, bvh)
     off_clear = clearance(off, bvh)
     off_strain = np.percentile(sleeve.strain(off), 99)
-    print(f"\ndefault fit: area {sleeve.area_pct(off):.1f}%, 99th percentile "
-          f"strain {off_strain:.3f}, closest {off_clear.min() * 1000:.2f} mm")
+    print(f"\ndefault fit: area {sleeve.area_pct(off):.1f}%, strain "
+          f"{sleeve.strain(off).min():.3f} to {off_strain:.3f} over the 1st to "
+          f"99th percentile, {sleeve.below_floor(off):.1f}% of edges under the "
+          f"{pipeline.FitSettings.stretch_min} floor, closest "
+          f"{off_clear.min() * 1000:.2f} mm")
     check("the default fit loses half the cloth",
           sleeve.area_pct(off) < 55.0,
           f"({sleeve.area_pct(off):.1f}% of the area left)")
-    check("and not one edge moved by a measurable amount",
+    check("not one edge stretched by a measurable amount",
           off_strain < 1.05,
           f"(99th percentile {off_strain:.3f}, the band runs "
           f"{pipeline.FitSettings.stretch_min} to "
           f"{pipeline.FitSettings.stretch_max})")
+    # Which is the whole point: the area did not leave through the tail that
+    # figure measures. It left through the other one.
+    off_low = np.percentile(sleeve.strain(off), 1)
+    check("the cloth went missing by getting SHORTER, below the band's floor",
+          sleeve.below_floor(off) > 50.0,
+          f"({sleeve.below_floor(off):.1f}% of edges under "
+          f"{pipeline.FitSettings.stretch_min}, 1st percentile {off_low:.3f}, "
+          f"shortest {sleeve.strain(off).min():.3f})")
 
     # 3. the stages, one at a time, at equal reach
     runs = {"nothing on": (off, None, off_ms)}
@@ -239,12 +274,16 @@ def main():
     # 6. the finding itself, stated as a measurement rather than a hope. Half
     #    the garment left through shear and the stretch band never noticed.
     #    There is no fix in the tree yet; see HANDOFF.md, "The open question".
-    print(f"\nhalf a garment left through shear with the 99th percentile of "
-          f"edge strain at {off_strain:.3f}. The band guards edge length and "
-          f"nothing guards area.")
-    check("the area goes missing with the stretch band untouched",
-          sleeve.area_pct(off) < 60.0 and off_strain < 1.05,
-          f"(area {sleeve.area_pct(off):.1f}%, strain {off_strain:.3f})")
+    print(f"\nhalf a garment left by compression: "
+          f"{sleeve.below_floor(off):.1f}% of the edges are under the "
+          f"{pipeline.FitSettings.stretch_min} floor and the 99th percentile of "
+          f"stretch is {off_strain:.3f}, which is why the figure the pleat "
+          f"quoted saw nothing.")
+    check("the area goes missing through the floor, not the ceiling",
+          sleeve.area_pct(off) < 60.0 and off_strain < 1.05
+          and sleeve.below_floor(off) > 50.0,
+          f"(area {sleeve.area_pct(off):.1f}%, stretch {off_strain:.3f}, "
+          f"{sleeve.below_floor(off):.1f}% under the floor)")
 
     print("\n=== RESULT ===")
     print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")

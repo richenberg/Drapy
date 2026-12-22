@@ -13,13 +13,23 @@ configuration below ends at the same minimum clearance, 2 mm, and that is
 checked rather than assumed, because a comparison where one side also fits
 better is not a comparison about shape.
 
-What the fixture exposes is that **the stretch band guards edge length, which
-is not the same as guarding cloth**. Asked to tighten, the springs end with
-about two thirds of the garment's surface area and a pleat flattened to a
-quarter of its depth, while the 99th percentile of edge strain is 1.05. Not
-one edge came near its band. A third of the fabric left through shear, which
-is the one thing edge length and curvature have no opinion about, and it is
-the hole `shapematch.py` was written for.
+What the fixture exposes is that **the stretch band is not holding**. Asked to
+tighten, the springs end with about two thirds of the garment's surface area
+and a pleat flattened to a quarter of its depth.
+
+This file originally read the second of those as shear, on the grounds that the
+99th percentile of edge strain was 1.05 against a band that does not close
+until 1.6, so no edge came near its limit. **That was the wrong tail**, and
+`test_sleeve.py` corrected it on 2026-12-22. A triangle's area is fixed by its
+three edge lengths, so cloth cannot lose a third of its area with its edges at
+rest length. It did not: two thirds of the edges here end SHORTER than the
+band's floor of 0.95 allows, the shortest at 0.57. The cloth left by
+compression, through a floor that is supposed to be hard, and the percentile
+quoted above measures only edges that stretched, which is the tail where
+nothing happened.
+
+The stages below still earn their numbers on the pleat. What they are not is
+the answer to the area, and the paragraph above is why.
 
 What is measured here:
 
@@ -28,7 +38,8 @@ What is measured here:
 * that reach is identical in every configuration, which is what makes the rest
   of the file a measurement of shape alone;
 * that the default fit flattens the pleat, and that it does so by losing area
-  and not by breaking the stretch band, with both numbers side by side;
+  through the band's **floor**, with the fraction of edges below it beside the
+  percentile that misses them;
 * that shape matching and ARAP each keep more of the pleat than the springs
   alone, and more again together;
 * that none of this is needed while looseness is preserved, which names the
@@ -156,6 +167,10 @@ class Band:
         now = np.linalg.norm(pos[self.edges[:, 0]] - pos[self.edges[:, 1]], axis=1)
         return now / rest
 
+    def below_floor(self, pos):
+        """Percentage of edges shorter than the band's floor allows."""
+        return 100.0 * float((self.strain(pos) < pipeline.FitSettings.stretch_min).mean())
+
     def crossings(self, pos):
         return len(selfcol.find_pairs(pos, self.tris))
 
@@ -200,18 +215,28 @@ def main():
     off_clear = clearance(off, bvh)
     off_strain = np.percentile(band.strain(off), 99)
     print(f"\ndefault fit: pleat {band.kept(off):.1f}% of its depth, "
-          f"area {band.area_pct(off):.1f}%, 99th percentile strain "
-          f"{off_strain:.3f}, closest {off_clear.min() * 1000:.2f} mm")
+          f"area {band.area_pct(off):.1f}%, strain {band.strain(off).min():.3f} "
+          f"to {off_strain:.3f} over the 1st to 99th percentile, "
+          f"{band.below_floor(off):.1f}% of edges under the "
+          f"{pipeline.FitSettings.stretch_min} floor, closest "
+          f"{off_clear.min() * 1000:.2f} mm")
     check("the default fit flattens the pleat",
           band.kept(off) < 33.0,
           f"({band.kept(off):.1f}% of {band.rest_amp * 1000:.0f} mm kept)")
     check("it loses a third of the cloth doing it",
           band.area_pct(off) < 72.0,
           f"({band.area_pct(off):.1f}% of the area left)")
-    check("and not one edge went near its band",
+    check("no edge went near the band's ceiling",
           off_strain < 1.10,
-          f"(99th percentile {off_strain:.3f}, the band stops at "
+          f"(99th percentile {off_strain:.3f}, the ceiling is at "
           f"{pipeline.FitSettings.stretch_max})")
+    # And the correction to what that used to be taken to mean. The cloth left
+    # downwards, through a floor that is meant to be hard. See the docstring.
+    check("it went through the floor instead, which is where the area went",
+          band.below_floor(off) > 50.0,
+          f"({band.below_floor(off):.1f}% of edges under "
+          f"{pipeline.FitSettings.stretch_min}, shortest "
+          f"{band.strain(off).min():.3f})")
 
     # 3. the stages, one at a time. The whole point of this fixture is that
     #    they are compared at EQUAL REACH, so this is checked first.

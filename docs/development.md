@@ -553,12 +553,90 @@ well inside the band, and land on the same area and the same flare. The freedom
 is there and taking it changes nothing, because **the area is not leaving
 through the edges**.
 
-So the thing to chase is not the three stages. Three shapes have now lost
-between a third and a half of the garment with every edge reporting healthy, and
-there is still no test anywhere that a fit keeps most of a garment's area. Where
-a fix goes is `relax.py`: the band holds length per edge and nothing holds area,
-so an edge can rotate towards its neighbour at constant length and the triangle
-between them loses area for free.
+### The diagnosis was wrong, and here is the right one
+
+Written 2026-12-22, same day, after the sleeve and the collar made the earlier
+explanation impossible to keep.
+
+The pleat concluded that the area left through **shear**, because the 99th
+percentile of edge strain was 1.05 against a band that does not close until
+1.6: no edge anywhere near its limit, so whatever was happening had to be the
+one thing edge length cannot see. That reasoning has a hole in it. **A
+triangle's area is fixed by its three edge lengths.** A garment cannot lose a
+third of its area with its edges at rest length, so the edges were never at
+rest length and the percentile was simply looking at the wrong tail.
+
+The full distribution, measured on all three fixtures:
+
+| Fixture | Area kept | Shortest edge | 1st pct | 99th pct | Edges under the 0.95 floor |
+|---|---|---|---|---|---|
+| Pleat | 67.6% | 0.566 | 0.566 | 1.053 | 67.1% |
+| Sleeve | 53.0% | 0.515 | 0.516 | 1.038 | 67.0% |
+| Collar | 65.0% | 0.552 | 0.554 | 1.007 | 90.1% |
+
+Between two thirds and nine tenths of the edges end **shorter than the band's
+floor allows**, some of them at little more than half their rest length. The
+cloth left by compression, through a limit that is meant to be hard, and every
+number the project had recorded about it was a measurement of the tail where
+nothing happened. The three fixtures now print both tails and check the low one.
+
+**The band's floor is not enforced in practice, and it is the bend constraint
+that stops it.** Within one relaxation iteration the stretch correction is
+divided by valence, around six on a quad grid, because a Jacobi solver diverges
+without that division. The bend correction is not divided at all: it goes in as
+`(rest_lap - lap) * bend_stiffness`, times mobility, whole. At the default 0.15
+against a stretch correction worth about a sixth of its error, the bend wins,
+and what it is defending is the original curvature of a garment that has since
+been pulled onto a body it no longer has the circumference for.
+
+Measured on the fitted collar, with nothing pulling back: 100 iterations of the
+relaxation on its own take the area from 65.0% to 70.8%, and the same 100 with
+the bend constraint off take it to **93.3%**, the shortest edge from 0.552 to
+0.879. The guard is not the fold limit, which changes nothing here, and not the
+inner spring; it is the bend.
+
+Inside the pipeline the two cannot be separated, because the projection
+reasserts itself every cycle. Neither change on its own does much, and together
+they do a great deal:
+
+| Fixture | Default | Bend 0 | 12 iterations | Bend 0 and 12 iterations |
+|---|---|---|---|---|
+| Pleat | 67.6% | 63.7% | 74.8% | **80.1%** |
+| Sleeve | 53.0% | 53.0% | 54.1% | **83.0%** |
+| Collar | 65.0% | 65.9% | 66.7% | **80.8%** |
+| Bulge | 74.0% | 74.4% | 74.1% | **75.9%** |
+
+The bulge is a cylinder with a Gaussian swelling, added so that "keeps its
+area" could not be bought by refusing to follow the shape underneath. In the
+last column every one of the four also ends at **exactly 2.00 mm**, which is
+`depen_margin`, the closest the solver will put cloth to a body, where the
+default leaves the sleeve 4.44 mm off the arm: the cloth is kept *and* the fit
+is closer, which is the combination that makes this worth chasing rather than a
+trade.
+
+**None of this has been turned on, and the fixture written next says most of
+why.** `tests/test_area.py`, same day, is the reach-free area fixture on a body
+with relief that the paragraph above asked for: a cylinder with a Gaussian
+swelling, 50 mm of radius rising to 75 at the peak, under a plain 90 mm tube.
+The bulge in the table above was a scratchpad shape; this is the same question
+written down as a test, with the cloth checked to be on the swelling rather
+than bridging over it, which is what makes the rest of it mean anything.
+
+On that fixture the candidate change is worth **+1.9 points of area**, against
++13, +30 and +16 on the three cylinders, and it puts one triangle through
+another where the default puts none. Self collision clears the crossing, at the
+cost of being switched on as well. What survives is the reach: 2.00 mm, the
+depenetration margin, against 3.83 mm at the defaults.
+
+So **relief is most of what the bend constraint was holding**, which is exactly
+what it is for, and the cylinders could not have told anybody that. The case
+for changing `bend_stiffness` by default is a 1.9 point gain against a crossing,
+which is not a case. What is settled is narrower and still worth having: the
+thing to chase lives in `relax.py`, between the valence division and the bend,
+and not in the three optional stages. The next measurements are the bust and
+the coat, which count uncovered vertices and are the fixtures the defaults were
+tuned against; and if the bend has to stay, the question becomes whether to
+divide it by valence like the stretch correction rather than to drop it.
 
 ### Documentation and interface
 

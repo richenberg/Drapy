@@ -21,25 +21,27 @@ flare itself **dies in every configuration**: 120 mm of rest radius ends near
 shaped to have.
 
 And the area finding reproduces a third time, on a third shape. The collar
-keeps about two thirds of its cloth at a 99th percentile edge strain of 1.007:
-not one edge moved by any measurable amount, and a third of the fabric is
-simply gone. Three shapes, three times, with nothing in common but the default
-relaxation.
+keeps about two thirds of its cloth, and it is the clearest of the three about
+**where the cloth goes**: 90% of its edges end shorter than the band's floor of
+0.95 allows, the shortest at 0.55, while the 99th percentile of stretch is
+1.007. See `test_sleeve.py` for the correction that figure forced, which is
+that the area leaves by compression and not by shear, and that the percentile
+the pleat quoted measures the tail where nothing happened.
 
 The file ends by answering the objection that covers all three fixtures, that
 the cloth loses area because a coarse mesh has no freedom to do anything else.
 The same 936 vertices distributed the other way round, 36 segments around and
 25 rings along, stretch to 1.42 at the 99th percentile, well inside the band,
-and land on the same area and the same flare. The freedom is there and taking
-it changes nothing, because the area is not leaving through the edges.
+and land on the same area and the same flare. The freedom to stretch is there,
+taking it changes nothing, and the floor goes on being crossed either way.
 
 What is measured here:
 
 * that the fixture is sound: the designed flare, clear of the neck, nothing
   crossing anything at rest;
 * that reach is the same in every configuration, so the rest is about shape;
-* that the default fit loses a third of the area with the stretch band
-  completely untouched;
+* that the default fit loses a third of the area, and that it goes through the
+  band's **floor**, nine edges in ten of them, while the ceiling is untouched;
 * that the flare does not survive, in any configuration, and how far short
   each one lands;
 * that the three stages gain almost nothing, which together with the sleeve is
@@ -155,6 +157,17 @@ class Collar:
         now = np.linalg.norm(pos[self.edges[:, 0]] - pos[self.edges[:, 1]], axis=1)
         return now / rest
 
+    def below_floor(self, pos):
+        """Percentage of edges shorter than the band's floor allows.
+
+        The figure the whole file used to rest on was the 99th percentile of
+        strain, which only looks at edges that **stretched**. Cloth that loses
+        area under tightening is cloth that got SHORTER, and that is the tail
+        the 99th percentile cannot see.
+        """
+        floor = pipeline.FitSettings.stretch_min
+        return 100.0 * float((self.strain(pos) < floor).mean())
+
     def crossings(self, pos):
         return len(selfcol.find_pairs(pos, self.tris))
 
@@ -201,17 +214,24 @@ def main():
     off_clear = clearance(off, bvh)
     off_strain = np.percentile(collar.strain(off), 99)
     print(f"\ndefault fit: area {collar.area_pct(off):.1f}%, flare "
-          f"{collar.flare(off) * 1000:.1f} mm of {R_TOP * 1000:.0f}, 99th "
-          f"percentile strain {off_strain:.3f}, closest "
+          f"{collar.flare(off) * 1000:.1f} mm of {R_TOP * 1000:.0f}, strain "
+          f"{collar.strain(off).min():.3f} to {off_strain:.3f} over the 1st to "
+          f"99th percentile, {collar.below_floor(off):.1f}% of edges under the "
+          f"{pipeline.FitSettings.stretch_min} floor, closest "
           f"{off_clear.min() * 1000:.2f} mm")
     check("the default fit loses a third of the cloth",
           collar.area_pct(off) < 70.0,
           f"({collar.area_pct(off):.1f}% of the area left)")
-    check("and not one edge moved by a measurable amount",
+    check("not one edge stretched by a measurable amount",
           off_strain < 1.02,
           f"(99th percentile {off_strain:.3f}, the band runs "
           f"{pipeline.FitSettings.stretch_min} to "
           f"{pipeline.FitSettings.stretch_max})")
+    check("nine edges in ten end under the band's floor instead",
+          collar.below_floor(off) > 85.0,
+          f"({collar.below_floor(off):.1f}% under "
+          f"{pipeline.FitSettings.stretch_min}, shortest "
+          f"{collar.strain(off).min():.3f})")
 
     # 3. the stages, one at a time, at equal reach
     runs = {"nothing on": (off, None, off_ms)}
@@ -292,6 +312,10 @@ def main():
     check("the fine collar stretches its edges where the coarse one does not",
           fine_strain > 1.2,
           f"(99th percentile {fine_strain:.3f} against {off_strain:.3f})")
+    check("and crosses the floor just the same",
+          fine.below_floor(fine_off) > 50.0,
+          f"({fine.below_floor(fine_off):.1f}% under "
+          f"{pipeline.FitSettings.stretch_min})")
     check("and loses the same area regardless",
           abs(fine.area_pct(fine_off) - collar.area_pct(off)) < 5.0,
           f"({fine.area_pct(fine_off):.1f}% against "
@@ -303,12 +327,15 @@ def main():
 
     # 8. the finding, on its third shape. See HANDOFF.md, "The open question":
     #    nothing in the tree fixes this yet, and the fix belongs in relax.py.
-    print(f"\na third of the garment left through shear with the 99th "
-          f"percentile of edge strain at {off_strain:.3f}. Third shape, third "
-          f"time, and on this one the band has yet to notice at all.")
-    check("the area goes missing with the stretch band untouched",
-          collar.area_pct(off) < 70.0 and off_strain < 1.02,
-          f"(area {collar.area_pct(off):.1f}%, strain {off_strain:.3f})")
+    print(f"\na third of the garment left through the band's floor, "
+          f"{collar.below_floor(off):.1f}% of the edges crossing it, with the "
+          f"99th percentile of stretch at {off_strain:.3f}. Third shape, third "
+          f"time, and the floor is the one being crossed every time.")
+    check("the area goes missing through the floor, not the ceiling",
+          collar.area_pct(off) < 70.0 and off_strain < 1.02
+          and collar.below_floor(off) > 85.0,
+          f"(area {collar.area_pct(off):.1f}%, stretch {off_strain:.3f}, "
+          f"{collar.below_floor(off):.1f}% under the floor)")
 
     print("\n=== RESULT ===")
     print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")

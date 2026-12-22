@@ -5,6 +5,74 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-22, the area fixture, which mostly says no
+
+`tests/test_area.py`, the fixture the entry below asks for: the first in the
+reach-free group whose body is not a cylinder. A cylinder with a Gaussian
+swelling, 50 mm of radius rising to 75 at the peak, under a plain 90 mm tube,
+15 mm clear over the peak. A cylinder cannot be asked what the bend constraint
+is worth, because stopping a garment shrink-wrapping flat onto relief is what
+the bend is for.
+
+The area loss reproduces, **74.0% of the area kept with 78.1% of the edges
+under the band's floor**, the fourth shape in a row. The candidate change does
+not. Bend stiffness at 0 with the relaxation given 12 iterations is worth
+**+1.9 points of area here, against +13, +30 and +16 on the pleat, the sleeve
+and the collar**, and it puts one triangle through another where the default
+puts none. Self collision clears that, at the cost of being switched on as
+well.
+
+What it does keep is the reach: the combination ends at 2.00 mm, the
+depenetration margin, where the default stops 3.83 mm out, and it stays down on
+the swelling rather than bridging over it, which is checked both ways. So
+relief is most of what the bend constraint was holding, the three cylinders
+could not have shown that, and **the case for changing `bend_stiffness` by
+default is now a 1.9 point gain against a crossing**. Nothing was changed. 17
+checks; the suite is 28 of 28.
+
+### 2026-12-22, the area was never leaving through shear
+
+The explanation this project had recorded for the area loss was wrong, and the
+three fixtures that measured it now say so in their own output.
+
+The pleat read it as **shear**, because the 99th percentile of edge strain was
+1.053 against a band that does not close until 1.6: no edge near its limit, so
+whatever was happening had to be the thing edge length cannot see. A triangle's
+area is fixed by its three edge lengths, so that cannot be right. The edges
+were never at rest length, and the percentile was looking at the tail where
+nothing happened.
+
+| Fixture | Area kept | Shortest edge | 99th pct | Edges under the 0.95 floor |
+|---|---|---|---|---|
+| Pleat | 67.6% | 0.566 | 1.053 | 67.1% |
+| Sleeve | 53.0% | 0.515 | 1.038 | 67.0% |
+| Collar | 65.0% | 0.552 | 1.007 | 90.1% |
+
+The cloth left by **compression**, through a floor that is meant to be hard,
+some edges at little more than half their rest length. `test_pleat.py`,
+`test_sleeve.py` and `test_collar.py` now print both tails and check the low
+one, and the pleat's file keeps the wrong reading alongside the correction
+rather than quietly dropping it.
+
+Why the floor does not hold: within one relaxation iteration the stretch
+correction is divided by valence, around six, because a Jacobi solver diverges
+without it, while the bend correction is not divided at all. At the default
+0.15 the bend wins, and what it defends is the original curvature of a garment
+that has since been pulled onto a body it no longer has the circumference for.
+On the fitted collar with nothing pulling back, 100 relaxation iterations take
+the area from 65.0% to 70.8%, and the same 100 with the bend off take it to
+**93.3%**. Inside the pipeline neither change does much alone and together they
+do a great deal: the pleat goes to 80.1%, the sleeve to 83.0%, the collar to
+80.8% and a cylinder with a Gaussian bulge to 75.9%, with all four ending at
+**exactly 2.00 mm**, which is the depenetration margin and the closest the
+solver will put cloth to a body, where the default leaves the sleeve 4.44 mm
+off the arm. Kept cloth and a closer fit, not a trade.
+
+**Nothing was turned on.** The bust and the coat have not been measured against
+it, and the bend constraint exists to stop a garment shrink-wrapping flat onto
+relief, which is what the bust fixture measures and these four do not. The
+order is in `docs/development.md`. Suite 27 of 27.
+
 ### 2026-12-22, the other two fixtures, and the answer they change
 
 `tests/test_sleeve.py` and `tests/test_collar.py`, the two the pleat's entry
