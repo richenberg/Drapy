@@ -1,14 +1,15 @@
-"""Regressão: o marcador de busto puxa a taça alta demais para o peito.
+"""Regression: the bust marker pulls a cup that sits too high down to the chest.
 
-O caso do usuário: uma blusinha cujo peito "fica muito alto". Ele põe um
-marcador no bico da taça, liga o espelho e roda a ferramenta; a área em volta
-do marcador desce até o peito da personagem.
+The user's case: a top whose chest "sits much too high". They put a marker
+on the tip of the cup, switch the mirror on and run the tool; the area
+around the marker comes down to the character's chest.
 
-Por que isso precisou de código novo: o pareamento de região que já existia
-**não move nada**. Ele troca o alvo da consulta — faz o vértice da taça medir
-distância até o seio em vez de até a costela — e um vértice 10 cm acima do
-peito mede folga positiva contra o seio, conclui que está confortável e fica
-onde está. O teste mede exatamente isso: com pareamento só, a taça não desce.
+Why this needed new code: the region pairing that already existed **moves
+nothing**. It swaps the target of the query, so a cup vertex measures its
+distance to the breast instead of to the rib, and a vertex 10 cm above the
+chest measures a positive clearance against the breast, concludes it is
+comfortable, and stays where it is. The test measures exactly that: with
+the pairing alone, the cup does not come down.
 """
 
 import sys
@@ -35,9 +36,9 @@ def check(name, ok, detail=""):
 R_TORSO = 0.30
 BULGE = 0.13
 SIGMA = 0.105
-#: Altura do bico do peito no CORPO.
+#: Height of the breast's tip on the BODY.
 BUST_Z = 0.18
-#: Altura da taça na BLUSINHA: 12 cm acima, o defeito que o usuário descreve.
+#: Height of the cup on the TOP: 12 cm higher, the defect the user describes.
 CUP_Z = BUST_Z + 0.12
 
 BREAST_C = {
@@ -47,14 +48,14 @@ BREAST_C = {
 
 
 def build():
-    """Torso com duas mamas e uma blusinha cuja taça está alta demais.
+    """A torso with two breasts and a top whose cup sits too high.
 
-    A taça da peça é uma protuberância do tubo, igual à do corpo mas 12 cm
-    mais acima: é o molde de um peito que não está ali.
+    The piece's cup is a bulge in the tube, the same as the body's but 12 cm
+    higher up: it is the mould of a chest that is not there.
     """
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    # ------------------------------------------------------------- corpo
+    # -------------------------------------------------------------- body
     bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=R_TORSO, depth=1.2)
     body = bpy.context.active_object
     body.name = "Body"
@@ -87,10 +88,10 @@ def build():
             g_spine.add([v.index], 1.0, "REPLACE")
     body.data.update()
 
-    # --------------------------------------------------------- blusinha
+    # --------------------------------------------------------------- top
     bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.325, depth=1.0)
     garment = bpy.context.active_object
-    garment.name = "Blusinha"
+    garment.name = "Top"
     mod = garment.modifiers.new(name="Simple", type="SUBSURF")
     mod.subdivision_type = "SIMPLE"
     mod.levels = 4
@@ -127,7 +128,7 @@ def body_bust_mask(body, mesh):
 
 
 def uncovered(gpos, gtris, bpos, bnormals, body_mask):
-    """Quantos vértices de mama do corpo ficaram fora do tecido."""
+    """How many breast vertices of the body ended up outside the cloth."""
     gbvh = meshdata.build_bvh(gpos, gtris)
     miss = total = 0
     for vi in np.nonzero(body_mask)[0]:
@@ -151,12 +152,13 @@ def main():
     body_mask = body_bust_mask(body, body.data)
     region_bvh, _ = meshdata.build_region_bvh(bpos, btris, body_mask)
 
-    # ------------------------------------------------- o marcador e o espelho
-    # O usuário põe UM marcador, no bico da taça do lado esquerdo — e ele põe
-    # **em cima da peça**, que é onde dá para clicar. Pôr o marcador no ar,
-    # alguns centímetros fora do tecido, estraga a conta: a folga medida sai
-    # inflada e o puxão passa do peito. Aqui o marcador é o próprio vértice de
-    # bico da taça, como se ele tivesse encaixado com snap.
+    # ------------------------------------------------ the marker and mirror
+    # The user puts ONE marker on the tip of the left cup, and they put it
+    # **on the piece**, which is where there is something to click. Putting
+    # the marker in the air, a few centimetres off the cloth, spoils the
+    # arithmetic: the clearance measured comes out inflated and the pull
+    # overshoots the chest. Here the marker is the cup's tip vertex itself,
+    # as though it had been snapped into place.
     axis_xy = bpos.mean(axis=0)
     cup_hint = (
         (np.abs(gpos[:, 2] - CUP_Z) < 0.03)
@@ -165,23 +167,23 @@ def main():
     )
     marker = gpos[markers.bust_apex(gpos, cup_hint, axis_xy, +1.0)]
     check(
-        "o marcador está na taça da peça, não no ar",
+        "the marker is on the piece's cup, not in the air",
         abs(marker[2] - CUP_Z) < 0.03,
-        f"(z {marker[2]:.3f}, taça em {CUP_Z:.2f})",
+        f"(z {marker[2]:.3f}, cup at {CUP_Z:.2f})",
     )
     mirrored = markers.mirror_x(marker, axis_xy[0])
 
     check(
-        "o espelho reflete no eixo do corpo, não no x=0 do mundo",
+        "the mirror reflects in the body's axis, not in the world's x=0",
         abs(mirrored[0] - (2 * axis_xy[0] - marker[0])) < 1e-12
         and abs(mirrored[1] - marker[1]) < 1e-12
         and abs(mirrored[2] - marker[2]) < 1e-12,
-        f"({marker[0]:+.3f} -> {mirrored[0]:+.3f}, eixo {axis_xy[0]:+.3f})",
+        f"({marker[0]:+.3f} -> {mirrored[0]:+.3f}, axis {axis_xy[0]:+.3f})",
     )
 
     centers = np.vstack([marker, mirrored])
 
-    # ------------------------------------------------- achar o peito do corpo
+    # --------------------------------------------- finding the body's chest
     deltas = []
     apexes = []
     for c in centers:
@@ -190,136 +192,140 @@ def main():
         apexes.append(ai)
     deltas = np.array(deltas)
 
-    # Quanto a taça tem de descer, pela geometria do fixture: o bico da taça
-    # está num anel da malha, o do peito em outro, então a conta não dá os
-    # 12 cm de desenho na bala.
-    queda = marker[2] - bpos[apexes[0]][2]
+    # How far the cup has to come down, by the fixture's geometry: the cup's
+    # tip is on one ring of the mesh and the chest's on another, so the
+    # arithmetic does not land on the 12 cm of the design exactly.
+    drop = marker[2] - bpos[apexes[0]][2]
 
-    check("achou um bico de peito de cada lado", len(set(apexes)) == 2,
-          f"(z {bpos[apexes[0]][2]:.3f} e {bpos[apexes[1]][2]:.3f})")
+    check("a breast tip was found on each side", len(set(apexes)) == 2,
+          f"(z {bpos[apexes[0]][2]:.3f} and {bpos[apexes[1]][2]:.3f})")
     check(
-        "o bico achado está na altura do peito do CORPO",
+        "the tip found is at the BODY's chest height",
         all(abs(bpos[a][2] - BUST_Z) < 0.05 for a in apexes),
-        f"(z {bpos[apexes[0]][2]:.3f}, esperado {BUST_Z:.2f})",
+        f"(z {bpos[apexes[0]][2]:.3f}, expected {BUST_Z:.2f})",
     )
     check(
-        "o puxão é para BAIXO, do tamanho da diferença de altura",
+        "the pull is DOWNWARDS, the size of the height difference",
         bool(np.all(deltas[:, 2] < -0.05))
-        and abs(deltas[0][2] + queda) < 0.02,
-        f"(dz {deltas[0][2] * 100:.1f} cm, diferença de altura "
-        f"{-queda * 100:.1f} cm)",
+        and abs(deltas[0][2] + drop) < 0.02,
+        f"(dz {deltas[0][2] * 100:.1f} cm, height difference "
+        f"{-drop * 100:.1f} cm)",
     )
     check(
-        "o puxão é quase só vertical: não enterra a taça no corpo",
+        "the pull is almost purely vertical: it does not bury the cup",
         float(np.linalg.norm(deltas[0][:2])) < abs(deltas[0][2]) * 0.3,
-        f"(lateral {np.linalg.norm(deltas[0][:2]) * 1000:.0f} mm contra "
-        f"{abs(deltas[0][2]) * 1000:.0f} mm de queda)",
+        f"(sideways {np.linalg.norm(deltas[0][:2]) * 1000:.0f} mm against "
+        f"{abs(deltas[0][2]) * 1000:.0f} mm of drop)",
     )
 
-    # ----------------------------------------------------------- a queda
+    # ------------------------------------------------------------ the drop
     w = markers.region_weights(gpos, centers, 0.08)
-    check("a queda nunca passa de 1 nem fica negativa",
+    check("the falloff never passes 1 nor goes negative",
           bool(w.min() >= 0.0 and w.max() <= 1.0),
           f"({w.min():.2f}..{w.max():.2f})")
-    # A peça do fixture é um tubo grande; duas taças de 8 cm de raio são uma
-    # fatia pequena dela. O que importa é serem um punhado de vértices de
-    # verdade e ficarem localizadas, não a fração.
-    check("a área marcada tem vértices de sobra",
+    # The fixture's piece is a big tube; two cups of 8 cm radius are a small
+    # slice of it. What matters is that they are a real handful of vertices
+    # and that they stay local, not the fraction.
+    check("the marked area has vertices to spare",
           int((w > 0.5).sum()) > 50,
-          f"({int((w > 0.5).sum())} no miolo, {int((w > 0).sum())} com algum peso)")
-    check("a área marcada é local, não a peça inteira",
+          f"({int((w > 0.5).sum())} in the core, {int((w > 0).sum())} with "
+          "some weight)")
+    check("the marked area is local, not the whole piece",
           (w > 0).mean() < 0.35,
-          f"({(w > 0).mean() * 100:.1f}% da peça tocada)")
-    check("a barra da blusa fica de fora", w[gpos[:, 2] < -0.3].max() < 1e-9)
+          f"({(w > 0).mean() * 100:.1f}% of the piece touched)")
+    check("the top's hem is left out", w[gpos[:, 2] < -0.3].max() < 1e-9)
 
-    # --------------------------------------------- pareamento sozinho NÃO move
+    # ------------------------------------------ the pairing alone does NOT move
     cfg = pipeline.FitSettings(iterations=6)
     gmask_painted = (w > 0.5).astype(np.float64)
-    só_pareado, _ = pipeline.fit(
+    paired_only, _ = pipeline.fit(
         gpos.copy(), gtris, gedges, bvh, cfg,
         region_mask=gmask_painted, region_bvh=region_bvh,
     )
     cup = w > 0.5
-    desceu_pareado = float((gpos[cup][:, 2] - só_pareado[cup][:, 2]).mean())
+    dropped_paired = float((gpos[cup][:, 2] - paired_only[cup][:, 2]).mean())
     check(
-        "só o pareamento NÃO desce a taça (é o bug do usuário)",
-        desceu_pareado < 0.02,
-        f"(desceu {desceu_pareado * 100:.1f} cm)",
+        "the pairing alone does NOT bring the cup down (the user's bug)",
+        dropped_paired < 0.02,
+        f"(came down {dropped_paired * 100:.1f} cm)",
     )
 
-    # ------------------------------------------------------ com o marcador
-    puxado, peso = markers.pull(gpos.copy(), centers, deltas, 0.08)
-    check("o peso devolvido pelo puxão bate com a queda",
-          float(np.abs(peso - w).max()) < 1e-12)
+    # ------------------------------------------------------ with the marker
+    pulled, weight = markers.pull(gpos.copy(), centers, deltas, 0.08)
+    check("the weight the pull returns matches the falloff",
+          float(np.abs(weight - w).max()) < 1e-12)
 
-    desceu = float((gpos[cup][:, 2] - puxado[cup][:, 2]).mean())
+    dropped = float((gpos[cup][:, 2] - pulled[cup][:, 2]).mean())
     check(
-        "o marcador desce a taça até o peito",
-        abs(desceu - queda) < 0.03,
-        f"(desceu {desceu * 100:.1f} cm, contra {desceu_pareado * 100:.1f} cm "
-        f"só com pareamento)",
+        "the marker brings the cup down to the chest",
+        abs(dropped - drop) < 0.03,
+        f"(came down {dropped * 100:.1f} cm, against "
+        f"{dropped_paired * 100:.1f} cm with the pairing alone)",
     )
     check(
-        "fora do raio a peça não se mexe",
-        float(np.abs(puxado[w < 1e-9] - gpos[w < 1e-9]).max()) < 1e-12,
-        f"({int((w < 1e-9).sum())} vértices intocados)",
+        "outside the radius the piece does not move",
+        float(np.abs(pulled[w < 1e-9] - gpos[w < 1e-9]).max()) < 1e-12,
+        f"({int((w < 1e-9).sum())} vertices untouched)",
     )
 
-    com_marcador, rep = pipeline.fit(
-        puxado, gtris, gedges, bvh, cfg,
-        region_mask=peso, region_bvh=region_bvh,
+    with_marker, rep = pipeline.fit(
+        pulled, gtris, gedges, bvh, cfg,
+        region_mask=weight, region_bvh=region_bvh,
     )
-    check("o ajuste roda por cima do puxão", bool(np.all(np.isfinite(com_marcador))))
+    check("the fit runs on top of the pull", bool(np.all(np.isfinite(with_marker))))
 
-    # ------------------------------------------------------------ cobertura
+    # ------------------------------------------------------------- coverage
     miss_0, total = uncovered(gpos, gtris, bpos, bnormals, body_mask)
-    miss_par, _ = uncovered(só_pareado, gtris, bpos, bnormals, body_mask)
-    miss_mark, _ = uncovered(com_marcador, gtris, bpos, bnormals, body_mask)
+    miss_par, _ = uncovered(paired_only, gtris, bpos, bnormals, body_mask)
+    miss_mark, _ = uncovered(with_marker, gtris, bpos, bnormals, body_mask)
 
 
-    # O que o marcador promete é **posição**, e isso já está verificado acima:
-    # a taça desce até a altura do peito. Cobrir o bico do peito é outro
-    # problema, e medido não melhora com o marcador — os descobertos que
-    # sobram estão todos no anel mais saliente da mama, onde o limite é folga
-    # e iterações, não para onde o tecido está mirando. Afirmar aqui que o
-    # marcador melhora cobertura seria prometer o que ele não faz; o que ele
-    # não pode é PIORAR.
+    # What the marker promises is **position**, and that is already checked
+    # above: the cup comes down to chest height. Covering the tip of the
+    # breast is another problem, and measured it does not improve with the
+    # marker: the uncovered vertices that are left are all on the breast's
+    # most prominent ring, where the limit is clearance and iterations, not
+    # where the cloth is aiming. Claiming here that the marker improves
+    # coverage would be promising what it does not do; what it must not do
+    # is make it WORSE.
     check(
-        "o marcador não piora a cobertura",
+        "the marker does not make the coverage worse",
         miss_mark <= miss_par,
-        f"(mamas furando o pano: início {miss_0}, pareado {miss_par}, "
-        f"marcador {miss_mark}, de {total})",
+        f"(breasts through the cloth: at the start {miss_0}, paired "
+        f"{miss_par}, marker {miss_mark}, out of {total})",
     )
 
-    # A segunda alavanca, para registro: folga e iterações, por cima do
-    # marcador. É o que resolve o anel do bico.
-    folgado, _ = pipeline.fit(
-        puxado.copy(), gtris, gedges, bvh,
+    # The second lever, for the record: clearance and iterations, on top of
+    # the marker. That is what answers the ring at the tip.
+    loose_fit, _ = pipeline.fit(
+        pulled.copy(), gtris, gedges, bvh,
         pipeline.FitSettings(iterations=20, offset=0.020),
-        region_mask=peso, region_bvh=region_bvh,
+        region_mask=weight, region_bvh=region_bvh,
     )
-    miss_folgado, _ = uncovered(folgado, gtris, bpos, bnormals, body_mask)
-    # Era a segunda alavanca contra o anel do bico, e valia: cobertura caía
-    # pela metade. Hoje as sondas dentro das faces já entregam o peito inteiro
-    # coberto nos padrões, então não há o que esta alavanca melhore — só o que
-    # ela possa estragar, e é isso que fica travado aqui.
+    miss_loose, _ = uncovered(loose_fit, gtris, bpos, bnormals, body_mask)
+    # It was the second lever against the ring at the tip, and it was worth
+    # it: the uncovered count halved. Today the probes inside the faces
+    # already deliver the whole chest covered at the defaults, so there is
+    # nothing left for this lever to improve, only something it could spoil,
+    # and that is what is locked here.
     check(
-        "folga maior e mais iterações não estragam a cobertura",
-        miss_folgado <= miss_mark and miss_folgado < total * 0.01,
-        f"({miss_folgado} descobertos, contra {miss_mark} nos padrões, "
-        f"de {total})",
+        "more clearance and more iterations do not spoil the coverage",
+        miss_loose <= miss_mark and miss_loose < total * 0.01,
+        f"({miss_loose} uncovered, against {miss_mark} at the defaults, "
+        f"out of {total})",
     )
     check(
-        "e a taça continua na altura do peito depois disso",
-        abs(float(folgado[cup][:, 2].mean()) - float(com_marcador[cup][:, 2].mean())) < 0.03,
-        f"(z {folgado[cup][:, 2].mean():.3f})",
+        "and the cup is still at chest height afterwards",
+        abs(float(loose_fit[cup][:, 2].mean())
+            - float(with_marker[cup][:, 2].mean())) < 0.03,
+        f"(z {loose_fit[cup][:, 2].mean():.3f})",
     )
 
     print()
     if FAILS:
         print("FAILS:", ", ".join(FAILS))
         sys.exit(1)
-    print("test_marker.py: tudo certo")
+    print("test_marker.py: all good")
 
 
 main()

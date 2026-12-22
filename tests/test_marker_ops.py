@@ -1,9 +1,9 @@
-"""O marcador pelo caminho do usuário: um Empty na cena e os botões do painel.
+"""The marker by the user's path: an Empty in the scene and the panel buttons.
 
-`test_marker.py` mede a matemática; este mede a ligação com o Blender — que o
-Empty é lido em espaço de mundo, que o espelho sai no eixo do corpo, que o
-*Conferir* avisa quando o marcador está no ar, e que *Ajustar* de fato desce a
-taça na malha salva.
+`test_marker.py` measures the maths; this one measures the wiring into
+Blender: that the Empty is read in world space, that the mirror comes out on
+the body's axis, that *Check* warns when the marker is left in the air, and
+that *Fit* really does bring the cup down in the saved mesh.
 """
 
 import os
@@ -27,17 +27,18 @@ def check(name, ok, detail=""):
 
 
 class Catch:
-    """Captura o que os operadores reportaram.
+    """Captures what the operators reported.
 
-    Metade do que estes operadores fazem é a mensagem que devolvem: é por ela
-    que o usuário sabe de quanto foi o puxão, ou que o marcador está no ar.
-    Por isso o teste lê as mensagens, e não só o `{'FINISHED'}`.
+    Half of what these operators do is the message they hand back: it is how
+    the user learns how big the pull was, or that the marker is in the air.
+    So the test reads the messages, and not only the `{'FINISHED'}`.
 
-    A captura tem de ser no **descritor de arquivo**. `Operator.report` é C, e
-    o texto sai pelo stdout do processo, abaixo do `sys.stdout` do Python —
-    então nem `contextlib.redirect_stdout` nem trocar o método resolvem.
-    Trocar o método na subclasse do addon também não pega: a chamada resolve
-    pelo RNA, não pela MRO. As duas tentativas falharam antes desta.
+    The capture has to be at the **file descriptor**. `Operator.report` is C,
+    and the text comes out of the process's stdout, below Python's
+    `sys.stdout`, so neither `contextlib.redirect_stdout` nor replacing the
+    method does anything. Replacing the method on the addon's subclass does
+    not take either: the call resolves through RNA, not through the MRO.
+    Both of those were tried before this.
     """
 
     def __enter__(self):
@@ -56,13 +57,13 @@ class Catch:
         os.close(self.saved)
         self.tmp.seek(0)
         for line in self.tmp.read().splitlines():
-            for prefixo, kind in (
+            for prefix, kind in (
                 ("Info: ", "INFO"),
                 ("Warning: ", "WARNING"),
                 ("Error: ", "ERROR"),
             ):
-                if line.startswith(prefixo):
-                    NOTES.append((kind, line[len(prefixo):]))
+                if line.startswith(prefix):
+                    NOTES.append((kind, line[len(prefix):]))
                     break
         self.tmp.close()
 
@@ -91,7 +92,7 @@ _REGISTERED = []
 
 
 def bulge(obj, z, groups=None):
-    """Empurra a parede para fora numa gaussiana, nas duas posições."""
+    """Pushes the wall out in a gaussian, at both positions."""
     for v in obj.data.vertices:
         radial = np.array([v.co.x, v.co.y, 0.0])
         r = float(np.linalg.norm(radial))
@@ -115,9 +116,9 @@ def bulge(obj, z, groups=None):
 
 def build(with_breast_bones=True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    # `read_factory_settings` apaga a cena mas NÃO desregistra o addon: o
-    # grupo de propriedades continua registrado, e registrar de novo levanta
-    # "already registered as a subclass".
+    # `read_factory_settings` wipes the scene but does NOT unregister the
+    # addon: the property group stays registered, and registering again
+    # raises "already registered as a subclass".
     if not _REGISTERED:
         drapy.register()
         _REGISTERED.append(True)
@@ -138,7 +139,7 @@ def build(with_breast_bones=True):
 
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.325, depth=1.0)
     garment = bpy.context.active_object
-    garment.name = "Blusinha"
+    garment.name = "Top"
     mod = garment.modifiers.new(name="S", type="SUBSURF")
     mod.subdivision_type, mod.levels = "SIMPLE", 3
     bpy.ops.object.modifier_apply(modifier=mod.name)
@@ -148,19 +149,19 @@ def build(with_breast_bones=True):
 
 
 def cup_apex(obj, z, side=+1.0):
-    """`(índice, posição em mundo)` do bico da taça, de um lado.
+    """`(index, world position)` of the cup's tip, on one side.
 
-    A altura é tomada pelo **anel mais próximo**, não pela altura pedida: com
-    `SUBSURF` simples os anéis caem em alturas fixas e a altura de desenho
-    quase nunca é uma delas. Procurar na altura exata não acha nada — foi o
-    primeiro jeito e quebrou na hora.
+    The height is taken from the **nearest ring**, not from the height
+    asked for: with simple `SUBSURF` the rings land at fixed heights and the
+    design height is almost never one of them. Looking at the exact height
+    finds nothing, which is how this was written first and it broke at once.
     """
     cands = [v for v in obj.data.vertices if v.co.y < -0.05 and v.co.x * side > 0.0]
     if not cands:
-        raise RuntimeError("fixture sem vértices na frente")
-    alvo = min(cands, key=lambda v: abs(v.co.z - z)).co.z
-    anel = [v for v in cands if abs(v.co.z - alvo) < 1e-4]
-    bi = max(anel, key=lambda v: v.co.x**2 + v.co.y**2).index
+        raise RuntimeError("the fixture has no vertices at the front")
+    target = min(cands, key=lambda v: abs(v.co.z - z)).co.z
+    ring = [v for v in cands if abs(v.co.z - target) < 1e-4]
+    bi = max(ring, key=lambda v: v.co.x**2 + v.co.y**2).index
     return bi, obj.matrix_world @ obj.data.vertices[bi].co
 
 
@@ -174,11 +175,11 @@ def add_empty(name, loc):
 
 
 def run(op):
-    """Chama um operador e devolve o conjunto de retorno.
+    """Calls an operator and returns the set it hands back.
 
-    Um operador que reporta `{'ERROR'}` faz o `bpy.ops` levantar
-    `RuntimeError` em vez de devolver `{'CANCELLED'}`. Testar a recusa sem
-    isto quebra o script na primeira recusa esperada.
+    An operator that reports `{'ERROR'}` makes `bpy.ops` raise
+    `RuntimeError` instead of returning `{'CANCELLED'}`. Testing a refusal
+    without this breaks the script at the first expected refusal.
     """
     try:
         return op()
@@ -203,7 +204,7 @@ def setup(body, garment, marker=None, body_marker=None):
 
 
 def main():
-    # ------------------------------------------------------- caminho feliz
+    # --------------------------------------------------------- the happy path
     body, garment = build(with_breast_bones=True)
     cup_i, cup_world = cup_apex(garment, CUP_Z)
     mirror_i, _ = cup_apex(garment, CUP_Z, side=-1.0)
@@ -211,63 +212,66 @@ def main():
 
     with Catch() as c:
         r = run(bpy.ops.drapy.bust_report)
-    check("Conferir executou", r == {"FINISHED"}, f"({c.last()[:60]})")
-    check("Conferir conta os dois lados", "2 marker" in c.last(),
+    check("Check ran", r == {"FINISHED"}, f"({c.last()[:60]})")
+    check("Check counts both sides", "2 marker" in c.last(),
           f"({c.last()[:70]})")
-    check("Conferir não reclama de marcador no ar", "WARNING: the marker" not in c.all())
+    check("Check does not complain about a marker in the air",
+          "WARNING: the marker" not in c.all())
 
-    antes = world_z(garment, cup_i)
+    before = world_z(garment, cup_i)
     with Catch() as c:
         r = run(bpy.ops.drapy.fit)
-    check("Ajustar executou", r == {"FINISHED"})
-    check("o resumo diz de quanto foi o puxão", "pulled" in c.last("INFO"),
+    check("Fit ran", r == {"FINISHED"})
+    check("the summary says how big the pull was", "pulled" in c.last("INFO"),
           f"({c.last('INFO')[:80]})")
 
-    depois = world_z(garment, cup_i)
+    after = world_z(garment, cup_i)
     check(
-        "a taça desceu na malha salva",
-        antes - depois > 0.08,
-        f"(z {antes:.3f} -> {depois:.3f}, desceu {(antes - depois) * 100:.1f} cm)",
+        "the cup came down in the saved mesh",
+        before - after > 0.08,
+        f"(z {before:.3f} -> {after:.3f}, came down "
+        f"{(before - after) * 100:.1f} cm)",
     )
     check(
-        "e parou perto da altura do peito",
-        abs(depois - BUST_Z) < 0.06,
-        f"(z {depois:.3f}, peito em {BUST_Z:.2f})",
+        "and it stopped near the chest's height",
+        abs(after - BUST_Z) < 0.06,
+        f"(z {after:.3f}, chest at {BUST_Z:.2f})",
     )
 
-    # Compara o vértice de bico ESPELHADO, não a média de uma faixa: a faixa
-    # pega várias alturas e a média não diz nada — acusava falha à toa.
-    outro_z = world_z(garment, mirror_i)
+    # Compares the MIRRORED tip vertex, not the mean of a band: a band takes
+    # in several heights and the mean says nothing, and it reported failures
+    # for no reason.
+    other_z = world_z(garment, mirror_i)
     check(
-        "o espelho puxou o outro lado também",
-        abs(outro_z - depois) < 0.02,
-        f"(bico espelhado em z {outro_z:.3f} contra {depois:.3f})",
+        "the mirror pulled the other side too",
+        abs(other_z - after) < 0.02,
+        f"(mirrored tip at z {other_z:.3f} against {after:.3f})",
     )
 
     with Catch() as c:
         r = run(bpy.ops.drapy.transfer_weights)
-    check("Transferir pesos executou", r == {"FINISHED"})
-    nomes = {g.name for g in garment.vertex_groups}
-    check("a roupa ganhou os grupos de peito",
-          {"breast.l", "breast.r"} <= nomes, f"({sorted(nomes)})")
+    check("Transfer weights ran", r == {"FINISHED"})
+    names = {g.name for g in garment.vertex_groups}
+    check("the garment got the breast groups",
+          {"breast.l", "breast.r"} <= names, f"({sorted(names)})")
 
-    # --------------------------------------------- marcador posto no ar
+    # ----------------------------------------- a marker left in the air
     body, garment = build(with_breast_bones=True)
     _, cup_world = cup_apex(garment, CUP_Z)
     setup(
         body, garment,
-        add_empty("Bust.Solto", (cup_world.x, cup_world.y - 0.10, cup_world.z)),
+        add_empty("Bust.Loose", (cup_world.x, cup_world.y - 0.10, cup_world.z)),
     )
 
     with Catch() as c:
         run(bpy.ops.drapy.bust_report)
     check(
-        "Conferir avisa quando o marcador está no ar",
+        "Check warns when the marker is in the air",
         "WARNING: the marker" in c.all() and "WARNING" in c.kinds(),
         f"({c.last()[-60:]})",
     )
 
-    # ---------------------------------------- rig sem osso de peito nenhum
+    # ----------------------------------------- a rig with no breast bone
     body, garment = build(with_breast_bones=False)
     cup_i, cup_world = cup_apex(garment, CUP_Z)
     setup(body, garment, add_empty("Bust.L2", cup_world))
@@ -275,72 +279,72 @@ def main():
     with Catch() as c:
         r = run(bpy.ops.drapy.bust_report)
     check(
-        "sem osso de peito, Conferir recusa e explica",
+        "with no breast bone, Check refuses and explains why",
         r == {"CANCELLED"} and "Marker on the body" in c.all(),
         f"({c.last()[:70]})",
     )
 
-    antes = world_z(garment, cup_i)
+    before = world_z(garment, cup_i)
     with Catch() as c:
         r = run(bpy.ops.drapy.fit)
     check(
-        "Ajustar ainda roda, avisando, e não puxa nada",
+        "Fit still runs, with a warning, and pulls nothing",
         r == {"FINISHED"}
         and "WARNING" in c.kinds()
-        and abs(antes - world_z(garment, cup_i)) < 0.02,
+        and abs(before - world_z(garment, cup_i)) < 0.02,
         f"({c.last('WARNING')[:60]})",
     )
 
-    # ------------------------------------ o mesmo rig, com marcador no corpo
+    # ------------------------- the same rig, with a marker on the body
     body, garment = build(with_breast_bones=False)
     cup_i, cup_world = cup_apex(garment, CUP_Z)
-    _, alvo_world = cup_apex(body, BUST_Z)
+    _, target_world = cup_apex(body, BUST_Z)
     setup(
         body, garment,
         add_empty("Bust.L3", cup_world),
-        add_empty("Peito.L", alvo_world),
+        add_empty("Chest.L", target_world),
     )
 
     with Catch() as c:
         r = run(bpy.ops.drapy.bust_report)
     check(
-        "com marcador no corpo, Conferir aceita",
+        "with a marker on the body, Check accepts",
         r == {"FINISHED"} and "marker on the body" in c.all(),
         f"({c.last()[:80]})",
     )
 
-    antes = world_z(garment, cup_i)
+    before = world_z(garment, cup_i)
     with Catch() as c:
         r = run(bpy.ops.drapy.fit)
-    depois = world_z(garment, cup_i)
+    after = world_z(garment, cup_i)
     check(
-        "e a taça desce igual, sem osso nenhum",
-        r == {"FINISHED"} and antes - depois > 0.08,
-        f"(z {antes:.3f} -> {depois:.3f})",
+        "and the cup comes down just the same, with no bone at all",
+        r == {"FINISHED"} and before - after > 0.08,
+        f"(z {before:.3f} -> {after:.3f})",
     )
 
-    # ------------------------------------------------------- sem marcador
+    # ---------------------------------------------------- with no marker
     body, garment = build(with_breast_bones=True)
     cup_i, _ = cup_apex(garment, CUP_Z)
     setup(body, garment, None)
 
-    antes = world_z(garment, cup_i)
+    before = world_z(garment, cup_i)
     with Catch() as c:
         r = run(bpy.ops.drapy.fit)
-    depois = world_z(garment, cup_i)
+    after = world_z(garment, cup_i)
     check(
-        "sem marcador o ajuste roda e não puxa nada",
+        "with no marker the fit runs and pulls nothing",
         r == {"FINISHED"}
-        and abs(antes - depois) < 0.02
-        and "puxão" not in c.last("INFO"),
-        f"(z {antes:.3f} -> {depois:.3f})",
+        and abs(before - after) < 0.02
+        and "pulled" not in c.last("INFO"),
+        f"(z {before:.3f} -> {after:.3f})",
     )
 
     print()
     if FAILS:
         print("FAILS:", ", ".join(FAILS))
         sys.exit(1)
-    print("test_marker_ops.py: tudo certo")
+    print("test_marker_ops.py: all good")
 
 
 main()
