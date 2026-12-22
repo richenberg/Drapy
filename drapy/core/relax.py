@@ -86,6 +86,7 @@ def relax(
     stretch_inner: float = 0.0,
     tris: np.ndarray | None = None,
     limit_fold: bool = False,
+    bend_by_valence: bool = False,
 ) -> np.ndarray:
     """Relaxes the mesh keeping its original shape as the reference.
 
@@ -114,6 +115,39 @@ def relax(
     `unflip`. Off by default **in this function** so as not to change the
     behaviour of a caller that does not know about it; the `pipeline` turns
     it on.
+
+    `bend_by_valence` divides the bend correction by the same valence the
+    stretch correction is divided by. **Off by default, and the reason it
+    exists is an asymmetry that was measured rather than designed.** The
+    stretch correction has to be divided by valence or the Jacobi iteration
+    diverges, which leaves it worth about a sixth of its error per pass; the
+    bend correction below is applied whole. On a garment the projection has
+    compressed, the two are pulling against each other and the bend wins, so
+    the band's floor is crossed by two thirds to nine tenths of the edges and
+    the garment loses a third to a half of its surface area with no edge
+    anywhere near the band's ceiling. See `tests/test_area.py` and
+    `docs/development.md`, "The diagnosis was wrong".
+
+    **It was expected to be the middle of three answers and it measured as the
+    worst of them. Do not turn it on.** It is kept, off, because it is the
+    obvious thing to try next from the diagnosis above, the next person will
+    think of it, and a flag plus these numbers answers them in a minute where
+    reimplementing it costs an afternoon. Reproduce any of this with
+    `tools/with_defaults.py`.
+
+    Surface area kept, against the default relaxation:
+
+    * sleeve 52.9% against 53.0%, collar 65.4% against 65.0%, the relief
+      fixture 74.3% against 74.0%. It buys no cloth anywhere.
+    * the pleat 65.1% against 67.6%, and the pleat's **depth 13.0% against
+      27.3%**: it loses half of what shape survived.
+    * the bust 150.7% against 136.1%, which on that fixture means more
+      stretch, with both tails worse: the longest edge 6.18x against 4.88x and
+      the shortest 0.066 against 0.134.
+
+    Dropping the bend outright keeps far more cloth than either (166.5% on the
+    bust, and +13 to +30 points of area on the cylinders) and has its own
+    costs, written up in `docs/development.md` and `tests/test_area.py`.
     """
     pos = positions.copy()
     if iterations <= 0 or len(edges) == 0:
@@ -222,6 +256,12 @@ def relax(
         if bend_stiffness > 0.0:
             lap = pos - topo.neighbor_average(pos)
             corr = (rest_lap - lap) * bend_stiffness
+            if bend_by_valence:
+                # The same division the stretch correction gets, for the same
+                # reason it gets it. See the docstring: without it the two
+                # constraints are not weighed on the same scale, and on
+                # compressed cloth the undivided one decides the result.
+                corr = corr * inv_count[:, None]
             pos += corr * mobility[:, None]
 
         # ---- fold limit: a step may not turn a triangle inside out ----

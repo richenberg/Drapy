@@ -82,6 +82,11 @@ class FitSettings:
     # Keeps a relaxation step from turning a triangle inside out. See
     # `relax.unflip` and `test_fold.py`.
     limit_fold: bool = True
+    # Divides the bend correction by valence, as the stretch correction
+    # already is. Off by default. It is the middle answer to the area the
+    # relaxation loses: see `relax.relax` for the measurement and
+    # `tests/test_area.py` for the fixture.
+    bend_by_valence: bool = False
 
     # Self collision
     self_collide: bool = False
@@ -309,6 +314,7 @@ def fit(
                 stretch_inner=settings.stretch_inner,
                 tris=garment_tris,
                 limit_fold=settings.limit_fold,
+                bend_by_valence=settings.bend_by_valence,
             )
 
         # 3b. self collision, before the body stages so the body wins

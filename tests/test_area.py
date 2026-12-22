@@ -31,6 +31,12 @@ What is measured here:
   they keep, the reach, whether the cloth is still on the relief, and whether
   it has gone through itself.
 
+A third configuration is in the table, `bend_by_valence`, which divides the
+bend correction by valence instead of dropping it. That is the asymmetry the
+diagnosis names and it looks like the sensible middle. It is not: it buys no
+cloth anywhere and it halves what shape survives on the pleat. The row is here
+so that the next person to think of it can stop thinking about it.
+
 **The answer is most of the way to no, and that is what this file was for.**
 On the three cylinders the same two changes were worth 13, 30 and 16 points of
 area. Here they are worth **under two**, and they put one triangle through
@@ -233,7 +239,8 @@ def main():
     for name, kw in (("bend 0", dict(bend_stiffness=0.0)),
                      ("12 iterations", dict(relax_iterations=12)),
                      ("bend 0, 12 iterations",
-                      dict(bend_stiffness=0.0, relax_iterations=12))):
+                      dict(bend_stiffness=0.0, relax_iterations=12)),
+                     ("bend by valence", dict(bend_by_valence=True))):
         runs[name] = run(shell, bvh, **kw)
 
     print()
@@ -294,7 +301,17 @@ def main():
           shell.crossings(cleared) == 0,
           f"({shell.crossings(cleared)}, area {shell.area_pct(cleared):.1f}%)")
 
-    # 5. the cost of the twelve iterations, since the relaxation is the stage
+    # 5. the third answer, which looked like the sensible middle and is not.
+    #    Dividing the bend correction by valence is the asymmetry the
+    #    diagnosis names, so somebody will think of it; this is the row that
+    #    says what it does. See `relax.bend_by_valence` for the rest of the
+    #    numbers, including the pleat it halves.
+    val = runs["bend by valence"][0]
+    check("dividing the bend by valence buys no cloth here either",
+          abs(shell.area_pct(val) - shell.area_pct(off)) < 1.0,
+          f"({shell.area_pct(val):.1f}% against {shell.area_pct(off):.1f}%)")
+
+    # 6. the cost of the twelve iterations, since the relaxation is the stage
     #    being tripled and somebody will ask.
     print(f"\ncost: {off_ms:.0f} ms at the defaults against "
           f"{runs['bend 0, 12 iterations'][1]:.0f} ms with the relaxation "
