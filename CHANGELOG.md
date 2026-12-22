@@ -5,7 +5,7 @@ Dates are the day the work landed, not a release date.
 ## 0.1.1, 2026-12-22
 
 **Pose arms and the panel above it were broken on Blender 4.5**, and so on
-every version the manifest claims below 5. `PoseBone.select` is Blender 5; a
+every version the manifest claims below 5. `PoseBone.select` is Blender 5 only. A
 comment in `ops.py` said it exists in 4.x as well and it does not, so reading
 it raised `AttributeError` in the operator and inside a `draw()`, which puts
 an error message where the sidebar should be. `ops.bone_selected` now reads
@@ -62,7 +62,7 @@ against 4.88x and the shortest 0.066 against 0.134.
 It is kept, off, because the next person will think of it too, and a flag with
 these numbers answers them in a minute where reimplementing it costs an
 afternoon. `test_area.py` carries the row and `relax.relax`'s docstring the
-rest; `tools/with_defaults.py` reproduces any of it. The three answers are not a
+rest, and `tools/with_defaults.py` reproduces any of it. The three answers are not a
 scale with a safe middle: dropping the bend keeps far more cloth and costs a
 crossing, keeping it keeps the least, and halving its authority collects the
 costs of both.
@@ -91,9 +91,9 @@ every configuration. The four area fixtures fail, which is them doing their
 job.
 
 What is left against the change: self collision costs extra depenetration, 74
-vertices against 63; the sleeve's five configurations stop reaching equally,
+vertices against 63. The sleeve's five configurations stop reaching equally,
 4.51 mm apart against 0.58, so the equal-reach protocol those fixtures rest on
-breaks; `test_fold` and `test_probes` stop reproducing their own blind spots;
+breaks, `test_fold` and `test_probes` stop reproducing their own blind spots,
 and the bust stretches more, 166% of rest area against 136% with the 99th
 percentile of strain at 2.37 against 2.10, though its worst and most compressed
 edges both improve.
@@ -127,7 +127,7 @@ the swelling rather than bridging over it, which is checked both ways. So
 relief is most of what the bend constraint was holding, the three cylinders
 could not have shown that, and **the case for changing `bend_stiffness` by
 default is now a 1.9 point gain against a crossing**. Nothing was changed. 17
-checks; the suite is 28 of 28.
+checks, and the suite is 28 of 28.
 
 ### 2026-12-22, the area was never leaving through shear
 
@@ -209,7 +209,7 @@ creased or folded detail, and not otherwise.
 Three shapes have now lost between a third and a half of a garment with every
 edge reporting healthy, and there is still no test anywhere that a fit keeps
 most of a garment's area. That is the next thing, and where a fix goes is
-`relax.py`. 15 checks on the sleeve, 20 on the collar; the suite is 27 of 27.
+`relax.py`. 15 checks on the sleeve, 20 on the collar, and the suite is 27 of 27.
 
 ### 2026-12-21, the shape fixture, and what it found
 
@@ -232,7 +232,7 @@ opinion about shear between them.
   two together to 43.1% and the area to 71.7%, for 1.20x the time.
 * A denser band, 24 pleats 45 mm deep, drives **4004 crossings** through itself
   under the same tightening. Self collision leaves 245 at one pass, 23 at
-  three; the three stages together leave none, and keep 45.8% of the pleat
+  three. The three stages together leave none, and keep 45.8% of the pleat
   against 29.7%.
 * With `tighten` at 0 the pleat survives untouched and the stages add nothing,
   which is checked, because it names the control that poses the problem.
@@ -319,7 +319,7 @@ for a build. `FitReport` gained `tree_builds` and `tree_reused`.
 ### 2026-12-21, the face normals are summed with bincount
 
 `meshdata.vertex_normals` runs once per projection pass of every stage.
-`np.add.at` takes numpy's unbuffered path; one `bincount` per axis does the
+`np.add.at` takes numpy's unbuffered path, while one `bincount` per axis does the
 same scatter add on the buffered one, 9.9 ms against 4.0 ms on 24 thousand
 vertices. The sum lands in a different order, so a normal can differ in the
 last bit before it is normalised.
@@ -330,7 +330,7 @@ The last of the three larger rewrites. `core/selfcol.py`, new section *Self
 collision* with a switch, Thickness (2 mm), Strength (1) and Passes per cycle
 (1). Detection is `BVHTree.overlap` of the garment's tree against itself, which
 returns every pair of intersecting triangles at once and does not report
-neighbours; resolution is vertex against triangle, with the triangle's corners
+neighbours. Resolution is vertex against triangle, with the triangle's corners
 taking the opposite half barycentrically as in `probes.py`.
 
 * **The side a vertex belongs on is read from the rest shape, and that is the
@@ -398,7 +398,7 @@ for it. The patches overlap, and the overlap is what couples them.
 
 * It is the only stage in the pipeline that answers for **shear**. Edge length
   holds the sides of a triangle and curvature holds the angle between two
-  faces; neither holds a square to being square, and a sheared patch has every
+  faces. Neither holds a square to being square, and a sheared patch has every
   edge at its rest length and is still the wrong shape.
 * **It ships off, and the measurement is why.** On the bust fixture it cuts
   shear by 13 to 16%, and in exchange the 99th percentile of stretch rises from
@@ -484,7 +484,7 @@ The first session with it found four things, and all four were real.
   it was walked into again. It compares by `==` now, and `test_brush.py`
   reproduces the trap before checking the fix.
 * **There was no sign the brush was on and no sign of how to leave.** Esc and
-  right click always worked; nothing said so. The status bar did say so, at
+  right click always worked, and nothing said so. The status bar did say so, at
   the bottom edge of the screen, away from where the hand is and hidden
   outright by some workspaces. There is now a line in the bottom left of the
   viewport: *Drapy pull brush · Esc or right click to leave*, with the
@@ -541,7 +541,7 @@ The first session with it found four things, and all four were real.
 * Only a face whose three corners are all clear of the skin gets searched. One
   with a corner already inside is not hidden from anything: the vertex stages
   see it and ran first, so it gets four probes and no search. Worth 29.7 s
-  against 31.5 s on the bust fixture; most of the cost there is the real
+  against 31.5 s on the bust fixture. Most of the cost there is the real
   work, since once the corners are pushed out the body is still coming
   through between them.
 * The correction is a one-sided position constraint handed back to the three
@@ -560,14 +560,14 @@ The first session with it found four things, and all four were real.
 * **What it is worth, on the bust fixture:** breast vertices left outside the
   fabric go from 697 of 2065 to **0**, and the smallest triangle area improves
   from 1.75e-06 to 6.47e-06. That fixture starts with the body 97 mm through
-  the cloth, so the fit there goes from 7.0 s to 29.7 s; four thousand faces an
+  the cloth, so the fit there goes from 7.0 s to 29.7 s, because four thousand faces an
   iteration are genuinely crossed with every corner outside. On a garment that
   starts outside the body the stage costs nothing measurable.
 * On the coat fixture, without the stage the body is **still coming through 20
   faces after six iterations and stays there**. With it, zero from the first.
 * Consequence: **`Prevent flipping` no longer earns its 6%** when the probes
   are on. It guarded relaxation stretching cloth over a relief it could not
-  cover; with the relief covered, the fold does not form. `test_fold.py` now
+  cover, and with the relief covered the fold does not form. `test_fold.py` now
   measures the guard on both sides of the stage, so its original justification
   stays tested. The default is unchanged.
 * Four tests changed numbers, none of them a regression: `test_bust.py`,
@@ -612,7 +612,7 @@ The first session with it found four things, and all four were real.
   garment of 8066 vertices, against 30 ms for one relaxation iteration over a
   24 thousand vertex garment, which is the cost this design exists to avoid.
 * Everything the brush does lives in `core/brush.py` as plain numpy, so it is
-  tested headless; the modal operator only converts mouse positions and writes
+  tested headless. The modal operator only converts mouse positions and writes
   the mesh back.
 * Added `brush.grow`, a plain boolean ring dilation. `Topology.dilate` fades the
   weight as it spreads and stops growing after two steps, so a request for four
