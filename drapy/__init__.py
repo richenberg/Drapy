@@ -23,7 +23,7 @@ with this program, in the LICENSE file.
 bl_info = {
     "name": "Drapy",
     "author": "richenberg",
-    "version": (0, 1, 0),
+    "version": (0, 1, 1),
     "blender": (4, 2, 0),
     "location": "3D Viewport > sidebar (N) > Drapy",
     "description": "Fits garments to a body: shrinkwrap, rigidity, relaxation, depenetration, probes and weight transfer",

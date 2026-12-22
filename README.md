@@ -83,7 +83,7 @@ Blender 4.2 and newer install it as an extension, from a zip:
 bash tools/build_extension.sh
 ```
 
-That writes `dist/drapy-0.1.0.zip`, which you drag onto Blender's window, or
+That writes `dist/drapy-0.1.1.zip`, which you drag onto Blender's window, or
 pick under `Edit > Preferences > Add-ons > Install from Disk`. Blender builds
 the zip itself, so a manifest it would reject never gets as far as a release.
 

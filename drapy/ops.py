@@ -40,6 +40,27 @@ def find_armature(obj):
     return None
 
 
+def bone_selected(pose_bone) -> bool:
+    """Is this bone selected, on every Blender the manifest claims?
+
+    Blender 5 put the selection on `PoseBone.select`. A comment here used to
+    say that `PoseBone.select` exists in 4.x as well, and it does not: on 4.5
+    it raises `AttributeError`, which took out *Pose arms* and the panel that
+    draws above it, since a draw that raises shows an error where the sidebar
+    should be. Nothing caught it, because the suite only ever ran on 5.1 and
+    because `run_tests.sh` counted a crashed test as a pass until trap 22.
+
+    `Bone.select` is the one that has always been there, so it is the
+    fallback and not the first choice: on 5 the two can disagree and the pose
+    bone is the one the user clicked.
+    """
+    select = getattr(pose_bone, "select", None)
+    if select is not None:
+        return bool(select)
+    bone = getattr(pose_bone, "bone", None)
+    return bool(bone is not None and bone.select)
+
+
 def is_posed(armature) -> bool:
     """Is the skeleton in a pose other than the rest pose?"""
     if armature is None or armature.data.pose_position == "REST":
@@ -1324,9 +1345,7 @@ class DR_OT_pose_arms(Operator):
             )
             return {"CANCELLED"}
 
-        # In Blender 5 the selection lives on `PoseBone.select` rather than
-        # `Bone.select`; `PoseBone.select` exists in 4.x as well.
-        selected = [pb for pb in armature.pose.bones if pb.select]
+        selected = [pb for pb in armature.pose.bones if bone_selected(pb)]
         if selected:
             bones, ax = selected, lateral_axis(s.body)
             source = "selection"

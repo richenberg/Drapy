@@ -17,7 +17,7 @@ Do Blender 4.2 pra cima instala como extensão, a partir de um zip:
 bash tools/build_extension.sh
 ```
 
-Isso escreve `dist/drapy-0.1.0.zip`, que você arrasta pra janela do Blender ou
+Isso escreve `dist/drapy-0.1.1.zip`, que você arrasta pra janela do Blender ou
 escolhe em `Editar > Preferências > Add-ons > Instalar do disco`. Quem monta o
 zip é o próprio Blender, então um manifesto que a plataforma de extensões
 recusaria é recusado aqui antes.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import bpy
 from bpy.types import Panel
 
+from .ops import bone_selected
 from .props import RIGIDITY_GROUP, SHRINK_GROUP
 
 
@@ -144,7 +145,8 @@ class DR_PT_pose(DrapyPanelBase, Panel):
 
         # Show BEFORE the click which bones will move: automatic detection
         # grabbed a leg once, and finding that out afterwards is no fun.
-        selected = [pb.name for pb in armature.pose.bones if pb.select]
+        selected = [pb.name for pb in armature.pose.bones
+                    if bone_selected(pb)]
         if selected:
             layout.label(text="Selected: " + ", ".join(selected[:3])
                          + ("…" if len(selected) > 3 else ""),

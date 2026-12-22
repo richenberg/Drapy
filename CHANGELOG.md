@@ -1,7 +1,28 @@
 # Changelog
 
-Dates are the day the work landed, not a release date. Nothing has been
-released yet.
+Dates are the day the work landed, not a release date.
+
+## 0.1.1, 2026-12-22
+
+**Pose arms and the panel above it were broken on Blender 4.5**, and so on
+every version the manifest claims below 5. `PoseBone.select` is Blender 5; a
+comment in `ops.py` said it exists in 4.x as well and it does not, so reading
+it raised `AttributeError` in the operator and inside a `draw()`, which puts
+an error message where the sidebar should be. `ops.bone_selected` now reads
+the pose bone when it has a selection and the bone when it does not, and
+`test_detect.py` checks both against stand-ins so it stays locked on a Blender
+that only has one of them.
+
+It was found by the 4.5 leg of CI on the day CI was added, and it could not
+have been found before: the suite had only ever run on 5.1, and `run_tests.sh`
+counted a crashed test as a pass, which is fixed in the same release.
+
+0.1.0 is the same addon with that bug. Use this one on anything below Blender
+5.
+
+## 0.1.0, 2026-12-22
+
+First tagged release, of everything below.
 
 ## Unreleased
 

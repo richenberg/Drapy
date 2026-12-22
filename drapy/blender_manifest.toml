@@ -10,7 +10,7 @@ schema_version = "1.0.0"
 
 id = "drapy"
 name = "Drapy"
-version = "0.1.0"
+version = "0.1.1"
 tagline = "Fits garments to a character body"
 maintainer = "richenberg"
 type = "add-on"

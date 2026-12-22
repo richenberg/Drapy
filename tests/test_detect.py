@@ -215,6 +215,41 @@ except RuntimeError:
 check("the operator refuses with a clear error", res == {"CANCELLED"},
       f"({res})")
 
+# --- which bone is selected, on a Blender that is not this one ------------
+#
+# `PoseBone.select` is Blender 5. On 4.5 it does not exist, and reading it
+# took out Pose arms and the panel above it, where a draw that raises shows an
+# error instead of the sidebar. The suite could not see it: it only ever ran
+# on 5.1, where the attribute is there. These three run everywhere, because
+# they ask `ops.bone_selected` about objects that are not Blender's.
+
+
+class _Bone:
+    def __init__(self, select):
+        self.select = select
+
+
+class _Pose5:
+    """A pose bone of Blender 5: selection on the pose bone itself."""
+    def __init__(self, select, bone_select):
+        self.select = select
+        self.bone = _Bone(bone_select)
+
+
+class _Pose4:
+    """A pose bone of 4.x: no `select` at all, only on the bone."""
+    def __init__(self, bone_select):
+        self.bone = _Bone(bone_select)
+
+
+check("a selected bone reads as selected on 5",
+      O.bone_selected(_Pose5(True, False)) is True)
+check("and on 4.x, where only the bone knows",
+      O.bone_selected(_Pose4(True)) is True)
+check("an unselected one reads as unselected on both",
+      O.bone_selected(_Pose5(False, True)) is False
+      and O.bone_selected(_Pose4(False)) is False)
+
 print("\n=== RESULT ===")
 print("FAILED: " + ", ".join(FAILS) if FAILS else "ALL TESTS PASSED")
 print("=== END ===")

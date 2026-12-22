@@ -90,9 +90,20 @@ claims, and uploads it, so every commit has an installable artifact.
 
 #### The suite on 4.5
 
-**5.1 is required and 4.5 is not**, which is measured rather than lazy. On 4.5
-the suite is 27 of 28, and the one failure is `test_fold`, on the assertion
-that the fold guard saves area:
+**5.1 is required and 4.5 is not.** The first thing the 4.5 leg found was a
+real bug, on the day it was added: `PoseBone.select` is Blender 5, a comment
+in `ops.py` claimed it exists in 4.x as well, and on 4.5 it raises
+`AttributeError`. It took out *Pose arms* and the panel drawn above it, where
+a `draw()` that raises puts an error message where the sidebar should be. So
+the addon was broken on the floor its own manifest promises, and had been
+since the manifest was written. `ops.bone_selected` reads `PoseBone.select`
+when it is there and falls back to `Bone.select`, and `test_detect.py` checks
+both against stand-ins, so it is locked on a Blender that has only one of
+them. Two fixtures were crashing on it, `test_detect` and `test_warp`, and
+neither was reported as a failure until trap 22 was fixed in the same hour.
+
+What is left on 4.5 is one fixture, `test_fold`, on the assertion that the
+fold guard saves area:
 
 | | smallest triangle area | |
 |---|---|---|
@@ -279,7 +290,10 @@ These all happened. Each one cost at least an hour.
     that test's own output for an unrelated reason, which is luck and not a
     process. The runner now greps for `Traceback (most recent call last)` as
     well and prints the exception line. Any runner written against Blender
-    needs that check, because the exit code is not one. Scope it: the first
+    needs that check, because the exit code is not one. Within the hour it
+    paid for itself twice: on 4.5 it turned up `test_detect` and `test_warp`
+    crashing on `PoseBone.select`, a bug in the addon that the version matrix
+    had been reporting as 27 of 28 with one unrelated failure. Scope it: the first
     version of the check greped for the word `Traceback` and failed the three
     tests that run without `--factory-startup`, on a traceback raised by an
     unrelated addon in the same Blender, which builds a GPU shader on import
