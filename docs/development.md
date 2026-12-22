@@ -27,6 +27,7 @@ tests/              25 headless tests, run through Blender
 tools/
   install.ps1       copy drapy/ into Blender's addons folder
   run_tests.sh      run the suite, print a scoreboard
+  with_defaults.py  run one fixture with different FitSettings defaults
   diag_chest.py     read only diagnostic for a live Blender session
 docs/               this folder
 ```
@@ -174,6 +175,27 @@ These all happened. Each one cost at least an hour.
     move, one relaxation pass per event being too few for a long stroke, and a
     single jump bigger than the brush. Each fix leaves the other two
     untouched, and the first one measured looked like the whole story.
+
+18. **A percentile only sees the tail it is pointed at.** Every figure this
+    project recorded about the area loss was a 99th percentile of edge strain,
+    which measures edges that *stretched*, while the cloth was leaving by
+    getting shorter. A whole wrong explanation, shear, was built on it and
+    survived three fixtures. If a measurement says a quantity is fine and
+    another measurement says the thing it governs is not, the first one is
+    probably pointed the wrong way. Print both tails.
+
+19. **Patching a dataclass's defaults does not reach its `__init__`.** A
+    dataclass bakes its field defaults into the signature of the constructor it
+    generates, at class creation time. `setattr(FitSettings, "bend_stiffness",
+    0.0)` changes what the attribute reads and nothing a caller gets, and so
+    does rewriting `__dataclass_fields__[...].default`. Every fixture builds
+    `FitSettings(tighten=1.0, ...)`, so a whole suite was run against patched
+    defaults, reported as passing, and had measured nothing at all. The third
+    thing, `__init__.__defaults__`, is the one that works, and
+    `tools/with_defaults.py` now writes all three and then asserts that
+    `FitSettings()` really came back with the value. It was caught only because
+    one fixture returned a figure identical to the unpatched run **to the
+    decimal**, which is the shape of a silent no-op.
 
 ## Roadmap
 
@@ -629,14 +651,55 @@ cost of being switched on as well. What survives is the reach: 2.00 mm, the
 depenetration margin, against 3.83 mm at the defaults.
 
 So **relief is most of what the bend constraint was holding**, which is exactly
-what it is for, and the cylinders could not have told anybody that. The case
-for changing `bend_stiffness` by default is a 1.9 point gain against a crossing,
-which is not a case. What is settled is narrower and still worth having: the
-thing to chase lives in `relax.py`, between the valence division and the bend,
-and not in the three optional stages. The next measurements are the bust and
-the coat, which count uncovered vertices and are the fixtures the defaults were
-tuned against; and if the bend has to stay, the question becomes whether to
-divide it by valence like the stretch correction rather than to drop it.
+what it is for, and the cylinders could not have told anybody that.
+
+### What the whole suite says about the candidate, which is more than expected
+
+Measured with `tools/with_defaults.py`, which runs any fixture with patched
+`FitSettings` defaults and exists because this kind of question kept being
+answered in scratchpad scripts that were then lost. Read trap 19 before
+trusting it: the first version of it patched the defaults in two of the three
+places that matter and measured nothing, reported as a clean pass.
+
+With `bend_stiffness=0.0` and `relax_iterations=12` as the defaults, **the
+fixtures the defaults were tuned against hold**: `test_bust`, `test_coat`,
+`test_band`, `test_fit`, `test_looseness`, `test_brush`, `test_armpit`,
+`test_marker`, `test_marker_ops`, `test_border`, `test_warp`, `test_pose`,
+`test_shapematch`, `test_arap` and `test_bvhcache` all pass unchanged. On the
+bust in particular, coverage stays perfect, 0 of 2065 breast vertices
+uncovered, with no vertex inside the body, in every configuration tried.
+
+The four area fixtures fail, which is them doing their job: they assert the
+loss, and the loss is what the change reduces. What is left is three real
+objections and one real cost.
+
+* **Self collision costs extra depenetration.** `test_selfcol` locks that
+  turning the stage on does not push more vertices into the body; under the
+  candidate it does, 74 against 63. That is a genuine interaction and nobody
+  has looked at why.
+* **The reach-free protocol breaks on the sleeve.** The five configurations end
+  4.51 mm apart instead of 0.58, so the comparison that makes those fixtures
+  mean anything stops holding, and the fixtures would need rewriting around the
+  new defaults before they could judge them.
+* **`test_fold` and `test_probes` stop reproducing their own blind spots.** The
+  fold guard saves no area (1x) and nothing is pierced for the probes to find.
+  Neither is a regression in the garment; both mean a test that no longer
+  measures what it was written for, which is its own kind of debt.
+* **The bust stretches more.** Area 136% of rest at the defaults against 166%,
+  and the 99th percentile of edge strain 2.10 against 2.37. The worst edge
+  improves, 4.88 against 3.72, and the most compressed improves too, 0.134
+  against 0.242, so this is a redistribution rather than a straight loss. It is
+  still the quantity `test_band.py` was tuned to hold down.
+
+**So the evidence is now mostly for the change and the defaults still should
+not move yet.** What is missing is not another headless measurement. It is
+somebody looking at a real garment on a real body, which is the top of the list
+in `HANDOFF.md` for reasons that have nothing to do with this. What is settled
+is that the thing to chase lives in `relax.py`, between the valence division
+and the bend, and not in the three optional stages. The untried idea the
+diagnosis actually names is **dividing the bend correction by valence** like
+the stretch correction, instead of dropping it; on the bust that lands between
+the two, 148.7% of area against 136.1 and 166.5.
 
 ### Documentation and interface
 

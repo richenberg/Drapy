@@ -5,6 +5,43 @@ released yet.
 
 ## Unreleased
 
+### 2026-12-22, the whole suite against the candidate defaults
+
+`tools/with_defaults.py`, kept in the repository because this question kept
+being answered in scratchpad scripts that were then lost: it runs any fixture
+in `tests/` with patched `FitSettings` defaults.
+
+Its first version measured nothing. A dataclass bakes its field defaults into
+the signature of the constructor it generates, so setting the class attribute
+and the field's `default` reaches nobody: every fixture builds
+`FitSettings(tighten=1.0, ...)`. A whole suite ran against patched defaults and
+reported a clean pass having changed nothing at all, caught only because one
+fixture came back identical to the unpatched run to the decimal. The tool now
+writes `__init__.__defaults__` as well and asserts that `FitSettings()` really
+came back with the value. Traps 18 and 19 in `docs/development.md` record this
+and the percentile that pointed at the wrong tail.
+
+Measured properly, with `bend_stiffness=0.0` and `relax_iterations=12`:
+**fifteen fixtures pass unchanged, including every one the defaults were tuned
+against**, the bust and the coat and the band among them. On the bust, coverage
+stays perfect, 0 of 2065 breast vertices uncovered, nothing inside the body, in
+every configuration. The four area fixtures fail, which is them doing their
+job.
+
+What is left against the change: self collision costs extra depenetration, 74
+vertices against 63; the sleeve's five configurations stop reaching equally,
+4.51 mm apart against 0.58, so the equal-reach protocol those fixtures rest on
+breaks; `test_fold` and `test_probes` stop reproducing their own blind spots;
+and the bust stretches more, 166% of rest area against 136% with the 99th
+percentile of strain at 2.37 against 2.10, though its worst and most compressed
+edges both improve.
+
+**Nothing was changed.** The evidence is mostly for it and what is missing is
+not another headless measurement: it is somebody looking at a real garment,
+which was already the top of the list. The untried idea the diagnosis names is
+dividing the bend correction by valence rather than dropping it, which on the
+bust lands between the two at 148.7%.
+
 ### 2026-12-22, the area fixture, which mostly says no
 
 `tests/test_area.py`, the fixture the entry below asks for: the first in the

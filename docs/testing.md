@@ -32,6 +32,29 @@ before them or they will test a stale copy.
 
 The tests find the addon from their own location, so the repo can live anywhere.
 
+## Running one with different defaults
+
+To ask what a change to `FitSettings` would do to a fixture, without editing
+`pipeline.py`:
+
+```bash
+blender --background --factory-startup --python tools/with_defaults.py -- \
+    test_bust.py bend_stiffness=0.0 relax_iterations=12
+```
+
+A fixture that names a field explicitly keeps what it names, which is
+deliberate: those are the configurations it is there to measure. What the tool
+changes is everything the fixture left to the defaults.
+
+Two things to know before believing a run. **`FAILS: 0` is the normal summary
+line** of `test_brush.py` and `test_reset.py`, so grep for `^  FAIL` as
+`run_tests.sh` does, not for `FAIL` anywhere. And a dataclass bakes its defaults
+into its generated `__init__`, so patching the class attribute alone reaches
+nothing; the tool writes `__init__.__defaults__` too and then asserts that
+`FitSettings()` came back with the value, because the first version of it did
+not and reported a whole clean suite that had measured nothing. Trap 19 in
+`docs/development.md` has the story.
+
 ## Three results that look like failures and are not
 
 * `test_detect.py` prints `Error: 'Rig' is a control rig...`. That is the
