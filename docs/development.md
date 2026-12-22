@@ -184,7 +184,16 @@ These all happened. Each one cost at least an hour.
     another measurement says the thing it governs is not, the first one is
     probably pointed the wrong way. Print both tails.
 
-19. **Patching a dataclass's defaults does not reach its `__init__`.** A
+19. **Check that an edit landed, especially a backgrounded one.** A script
+    writing three documentation files ran in a backgrounded shell, failed on a
+    stale anchor string with an `AssertionError`, and only the tail of its
+    output was read, which showed the test suite going green. The commit that
+    followed described prose that did not exist in it. Two rules out of one
+    hour: do not put file edits in a backgrounded command whose output you will
+    only skim, and grep for the thing you just wrote before saying it is
+    written.
+
+20. **Patching a dataclass's defaults does not reach its `__init__`.** A
     dataclass bakes its field defaults into the signature of the constructor it
     generates, at class creation time. `setattr(FitSettings, "bend_stiffness",
     0.0)` changes what the attribute reads and nothing a caller gets, and so
@@ -657,7 +666,7 @@ what it is for, and the cylinders could not have told anybody that.
 
 Measured with `tools/with_defaults.py`, which runs any fixture with patched
 `FitSettings` defaults and exists because this kind of question kept being
-answered in scratchpad scripts that were then lost. Read trap 19 before
+answered in scratchpad scripts that were then lost. Read trap 20 before
 trusting it: the first version of it patched the defaults in two of the three
 places that matter and measured nothing, reported as a clean pass.
 

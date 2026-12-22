@@ -52,7 +52,7 @@ line** of `test_brush.py` and `test_reset.py`, so grep for `^  FAIL` as
 into its generated `__init__`, so patching the class attribute alone reaches
 nothing; the tool writes `__init__.__defaults__` too and then asserts that
 `FitSettings()` came back with the value, because the first version of it did
-not and reported a whole clean suite that had measured nothing. Trap 19 in
+not and reported a whole clean suite that had measured nothing. Trap 20 in
 `docs/development.md` has the story.
 
 ## Three results that look like failures and are not
