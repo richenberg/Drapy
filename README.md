@@ -70,7 +70,18 @@ The honest list, measured against the commercial tool:
 
 ## Install
 
-Copy `drapy/` into Blender's addons folder. On Windows:
+Blender 4.2 and newer install it as an extension, from a zip:
+
+```bash
+bash tools/build_extension.sh
+```
+
+That writes `dist/drapy-0.1.0.zip`, which you drag onto Blender's window, or
+pick under `Edit > Preferences > Add-ons > Install from Disk`. Blender builds
+the zip itself, so a manifest it would reject never gets as far as a release.
+
+The other way, and the one to use while editing the source, is to copy
+`drapy/` into Blender's addons folder. On Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\install.ps1

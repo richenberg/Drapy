@@ -10,3 +10,9 @@ Thumbs.db
 # Session state, kept out of the repo: machine specific paths
 HANDOFF.md
 docs/HANDOFF.pt-BR.md
+
+# Built extension zips
+dist/
+
+# Coverage data from tools/coverage.sh
+.covdata/

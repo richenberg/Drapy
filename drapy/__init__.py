@@ -22,7 +22,7 @@ with this program, in the LICENSE file.
 
 bl_info = {
     "name": "Drapy",
-    "author": "Recomp local",
+    "author": "richenberg",
     "version": (0, 1, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport > sidebar (N) > Drapy",

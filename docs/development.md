@@ -62,6 +62,33 @@ git diff --no-index "$APPDATA/Blender Foundation/Blender/5.1/scripts/addons/drap
 `install.ps1` clears `__pycache__` under the target, because stale bytecode
 survives a copy and Blender will serve it.
 
+## Packaging and CI
+
+`drapy/blender_manifest.toml` is what Blender 4.2 and newer read to install the
+addon as an extension. `bl_info` in `__init__.py` stays, and both have to say
+the same version: Blender ignores `bl_info` for an extension, and it is all
+Blender looks at for the copy `install.ps1` puts in `scripts/addons`. Bump the
+two together.
+
+```bash
+bash tools/build_extension.sh
+```
+
+Blender builds the zip itself, with `--command extension build`, which
+validates the manifest exactly as the extensions platform does. A tagline over
+64 characters or a tag that is not on Blender's list fails here rather than on
+upload.
+
+`.github/workflows/tests.yml` runs the whole suite on each push and pull
+request, on the latest **Blender 4.5 LTS** build, which it resolves from
+download.blender.org rather than pinning, so a new patch release does not 404
+the workflow. Development here happens on 5.1, so CI is also the only thing
+watching the 4.5 floor that `blender_version_min` promises. The workflow copies
+`drapy/` into `~/.config/blender/4.5/scripts/addons` for the three tests that
+run without `--factory-startup`, which is the Linux half of what `install.ps1`
+does. A second job builds the zip and uploads it, so every commit has an
+installable artifact.
+
 ## Tooltips are a contract
 
 The properties in `props.py` all say what they do, what the default is, and when

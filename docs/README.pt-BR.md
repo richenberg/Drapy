@@ -11,7 +11,19 @@ Testado em **Blender 5.1.1** (Python 3.13, numpy 2.3).
 
 ## Instalação
 
-Já instalado em:
+Do Blender 4.2 pra cima instala como extensão, a partir de um zip:
+
+```bash
+bash tools/build_extension.sh
+```
+
+Isso escreve `dist/drapy-0.1.0.zip`, que você arrasta pra janela do Blender ou
+escolhe em `Editar > Preferências > Add-ons > Instalar do disco`. Quem monta o
+zip é o próprio Blender, então um manifesto que a plataforma de extensões
+recusaria é recusado aqui antes.
+
+O outro caminho, e o que se usa enquanto edita o código, é a cópia pra pasta de
+addons. Já instalado em:
 
 ```
 %APPDATA%\Blender Foundation\Blender\5.1\scripts\addons\drapy

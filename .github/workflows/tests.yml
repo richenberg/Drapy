@@ -1,0 +1,133 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A second push while a run is in flight cancels the first: the suite takes
+# long enough that two of them queued up is just waiting.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    name: suite on Blender 4.5 LTS
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Blender's own builds are not static: without these it exits before it
+      # reaches Python, and every test reads as a failure for the wrong reason.
+      - name: System libraries Blender links against
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 \
+            libxkbcommon0 libegl1
+
+      # The 4.5 series is the LTS, so the patch release moves and the series
+      # does not. Resolving the latest one keeps this from 404ing in a month,
+      # and the resolved name is the cache key, so a new patch is a fresh
+      # download rather than a stale hit.
+      - name: Resolve the latest 4.5 LTS build
+        id: blender
+        run: |
+          name=$(curl -fsSL https://download.blender.org/release/Blender4.5/ \
+            | grep -oE 'blender-4\.5\.[0-9]+-linux-x64\.tar\.xz' \
+            | sort -V | tail -1)
+          if [ -z "$name" ]; then echo "could not resolve a 4.5 build"; exit 1; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "dir=${name%-linux-x64.tar.xz}-linux-x64" >> "$GITHUB_OUTPUT"
+          echo "resolved $name"
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: ${{ steps.blender.outputs.name }}
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          curl -fsSL -o /tmp/blender.tar.xz \
+            "https://download.blender.org/release/Blender4.5/${{ steps.blender.outputs.name }}"
+          tar -xf /tmp/blender.tar.xz -C ~/blender
+          rm /tmp/blender.tar.xz
+
+      # test_ops, test_install and test_ui run without --factory-startup and
+      # enable the addon by module name, the way a user has it. On Windows
+      # tools/install.ps1 does this copy; here it is the same copy by hand.
+      - name: Install the addon the way a user has it
+        run: |
+          dest=~/.config/blender/4.5/scripts/addons
+          mkdir -p "$dest"
+          cp -r drapy "$dest/drapy"
+          find "$dest/drapy" -name __pycache__ -type d -prune -exec rm -rf {} +
+          ls "$dest/drapy"
+
+      - name: Run the suite
+        env:
+          BLENDER: /home/runner/blender/${{ steps.blender.outputs.dir }}/blender
+        run: bash tools/run_tests.sh
+
+  extension:
+    name: extension zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System libraries Blender links against
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 \
+            libxkbcommon0 libegl1
+
+      - name: Resolve the latest 4.5 LTS build
+        id: blender
+        run: |
+          name=$(curl -fsSL https://download.blender.org/release/Blender4.5/ \
+            | grep -oE 'blender-4\.5\.[0-9]+-linux-x64\.tar\.xz' \
+            | sort -V | tail -1)
+          if [ -z "$name" ]; then echo "could not resolve a 4.5 build"; exit 1; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "dir=${name%-linux-x64.tar.xz}-linux-x64" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: ${{ steps.blender.outputs.name }}
+
+      - name: Download Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          curl -fsSL -o /tmp/blender.tar.xz \
+            "https://download.blender.org/release/Blender4.5/${{ steps.blender.outputs.name }}"
+          tar -xf /tmp/blender.tar.xz -C ~/blender
+          rm /tmp/blender.tar.xz
+
+      # This is the manifest check: `extension build` rejects a manifest the
+      # extensions platform would reject, so a bad edit to
+      # drapy/blender_manifest.toml fails here and not on upload.
+      - name: Build the zip
+        env:
+          BLENDER: /home/runner/blender/${{ steps.blender.outputs.dir }}/blender
+        run: bash tools/build_extension.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drapy-extension
+          path: dist/*.zip
+          if-no-files-found: error

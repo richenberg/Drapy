@@ -1,0 +1,34 @@
+# Extension manifest, for Blender 4.2 and newer, which installs add-ons from a
+# zip built out of this folder rather than from bl_info. The bl_info block in
+# __init__.py is still there and still correct: Blender ignores it for an
+# extension, and tools/install.ps1 copies this folder into scripts/addons,
+# where it is read as a legacy add-on and bl_info is all Blender looks at.
+#
+# Build the zip with tools/build_extension.sh, which validates the manifest.
+
+schema_version = "1.0.0"
+
+id = "drapy"
+name = "Drapy"
+version = "0.1.0"
+tagline = "Fits garments to a character body"
+maintainer = "richenberg"
+type = "add-on"
+
+website = "https://github.com/richenberg/Drapy"
+tags = ["Mesh", "Modeling", "Physics"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 the Drapy authors"]
+
+# No permissions are requested. Drapy reads and writes the meshes in the open
+# file and nothing else: no network, no files on disk, no clipboard, no camera.
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "*.py[cod]",
+  ".DS_Store",
+]
